@@ -16,16 +16,26 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.InsertDriveFile
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import android.widget.Toast
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ripple.filemanager.FileItem
+import com.ripple.filemanager.ui.expressive.ExpressiveTheme
+import com.ripple.filemanager.ui.expressive.ExpressiveWavyCircularProgress
+import com.ripple.filemanager.ui.expressive.dynamicRoundShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.graphicsLayer
@@ -41,8 +51,24 @@ import androidx.compose.ui.graphics.Color
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FileViewerScreen(fileItem: FileItem, onClose: () -> Unit, cornerRoundness: Float = 0.5f) {
+    val file = remember(fileItem.path) { File(fileItem.path) }
+    val isArchive = com.ripple.filemanager.archive.ArchiveUtils.isArchiveFile(fileItem)
+    val isPdf = fileItem.name.endsWith(".pdf", ignoreCase = true)
+    val isDocx = fileItem.name.endsWith(".docx", ignoreCase = true) || fileItem.name.endsWith(".doc", ignoreCase = true)
+    val isTextViewer = !isArchive && !isPdf
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    var isEditMode by remember { mutableStateOf(false) }
+    var showAppearanceSheet by remember { mutableStateOf(false) }
+    var saveTrigger by remember { mutableIntStateOf(0) }
+
     BackHandler {
-        onClose()
+        when {
+            showAppearanceSheet -> showAppearanceSheet = false
+            isEditMode -> isEditMode = false
+            else -> onClose()
+        }
     }
 
     Scaffold(
@@ -52,14 +78,35 @@ fun FileViewerScreen(fileItem: FileItem, onClose: () -> Unit, cornerRoundness: F
             TopAppBar(
                 title = { Text(fileItem.name, maxLines = 1) },
                 navigationIcon = {
-                    IconButton(onClick = onClose) {
+                    IconButton(onClick = {
+                        if (isEditMode) isEditMode = false else onClose()
+                    }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
+                actions = {
+                    if (isTextViewer) {
+                        IconButton(onClick = { showAppearanceSheet = true }) {
+                            Icon(Icons.Outlined.TextFields, contentDescription = "Font & size")
+                        }
+                        if (!isDocx) {
+                            if (isEditMode) {
+                                IconButton(onClick = { saveTrigger++ }) {
+                                    Icon(Icons.Outlined.Save, contentDescription = "Save")
+                                }
+                            } else {
+                                IconButton(onClick = { isEditMode = true }) {
+                                    Icon(Icons.Outlined.Edit, contentDescription = "Edit text")
+                                }
+                            }
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color.Transparent,
                     titleContentColor = com.ripple.filemanager.ui.expressive.ExpressiveTheme.colors.text,
-                    navigationIconContentColor = com.ripple.filemanager.ui.expressive.ExpressiveTheme.colors.text
+                    navigationIconContentColor = com.ripple.filemanager.ui.expressive.ExpressiveTheme.colors.text,
+                    actionIconContentColor = com.ripple.filemanager.ui.expressive.ExpressiveTheme.colors.text
                 )
             )
         }
@@ -69,19 +116,30 @@ fun FileViewerScreen(fileItem: FileItem, onClose: () -> Unit, cornerRoundness: F
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            val file = File(fileItem.path)
-            val isDocx = fileItem.name.endsWith(".docx", ignoreCase = true) || fileItem.name.endsWith(".doc", ignoreCase = true)
-            if (com.ripple.filemanager.archive.ArchiveUtils.isArchiveFile(fileItem)) {
+            if (isArchive) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         text = "Archive files cannot be viewed as text.",
                         color = com.ripple.filemanager.ui.expressive.ExpressiveTheme.colors.muted
                     )
                 }
-            } else if (fileItem.name.endsWith(".pdf", ignoreCase = true)) {
+            } else if (isPdf) {
                 PdfViewer(file, cornerRoundness)
             } else {
-                TextViewer(file, isDocx = isDocx)
+                TextViewer(
+                    file = file,
+                    isDocx = isDocx,
+                    isEditMode = isEditMode,
+                    showAppearanceSheet = showAppearanceSheet,
+                    onShowAppearanceSheetChange = { showAppearanceSheet = it },
+                    externalSaveTrigger = saveTrigger,
+                    onEditModeChange = { isEditMode = it },
+                    onSaved = {
+                        coroutineScope.launch(Dispatchers.Main) {
+                            Toast.makeText(context, "File saved", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                )
             }
         }
     }
@@ -129,12 +187,13 @@ fun PdfViewer(file: File, cornerRoundness: Float = 0.5f) {
     }
 
     if (needsPassword) {
+        val colors = ExpressiveTheme.colors
         com.ripple.filemanager.ui.GradientAlertDialog(
             onDismissRequest = { /* Cannot dismiss */ },
-            title = { com.ripple.filemanager.ui.MonoLabel("PASSWORD REQUIRED", color = com.ripple.filemanager.ui.theme.SkylineColors.Amber, fontSize = 14) },
+            title = { Text("Password Required", fontWeight = MaterialTheme.typography.titleMedium.fontWeight, color = colors.text) },
             text = {
                 Column {
-                    Text(stringResource(R.string.pdf_password_protected), color = com.ripple.filemanager.ui.theme.SkylineColors.TextPrimary)
+                    Text(stringResource(R.string.pdf_password_protected), color = colors.muted)
                     if (errorMsg != null) {
                         Text(
                             text = errorMsg ?: "",
@@ -150,11 +209,11 @@ fun PdfViewer(file: File, cornerRoundness: Float = 0.5f) {
                         label = { Text(stringResource(R.string.password_label)) },
                         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                         singleLine = true,
-                        shape = com.ripple.filemanager.ui.getDynamicCornerShape(12f, cornerRoundness)
+                        shape = dynamicRoundShape(16f)
                     )
                     if (isDecrypting) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
+                        ExpressiveWavyCircularProgress(size = 24.dp, color = colors.accent)
                     }
                 }
             },
@@ -180,11 +239,11 @@ fun PdfViewer(file: File, cornerRoundness: Float = 0.5f) {
                     },
                     enabled = !isDecrypting && password.isNotEmpty()
                 ) {
-                    Text(stringResource(R.string.unlock_action), color = com.ripple.filemanager.ui.theme.SkylineColors.Amber)
+                    Text(stringResource(R.string.unlock_action), color = colors.accent)
                 }
             },
-            containerColor = com.ripple.filemanager.ui.theme.SkylineColors.Surface,
-            shape = com.ripple.filemanager.ui.getDynamicCornerShape(12f, cornerRoundness)
+            containerColor = colors.container,
+            shape = dynamicRoundShape(28f)
         )
     }
 
@@ -204,7 +263,7 @@ fun PdfViewer(file: File, cornerRoundness: Float = 0.5f) {
         }
     } else if (!needsPassword) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+            ExpressiveWavyCircularProgress()
         }
     }
 }
@@ -245,43 +304,164 @@ fun PdfPageImage(pdfRenderer: PdfRenderer?, pageIndex: Int) {
         )
     } else {
         Box(modifier = Modifier.fillMaxWidth().height(400.dp), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(modifier = Modifier.size(32.dp))
+            ExpressiveWavyCircularProgress(size = 34.dp)
         }
     }
 }
 
 @Composable
-fun TextViewer(file: File, isDocx: Boolean = false) {
+fun TextViewer(
+    file: File,
+    isDocx: Boolean = false,
+    isEditMode: Boolean = false,
+    showAppearanceSheet: Boolean = false,
+    onShowAppearanceSheetChange: (Boolean) -> Unit = {},
+    externalSaveTrigger: Int = 0,
+    onEditModeChange: (Boolean) -> Unit = {},
+    onSaved: () -> Unit = {}
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val colors = com.ripple.filemanager.ui.expressive.ExpressiveTheme.colors
+
     var textContent by remember { mutableStateOf("Loading...") }
+    var originalRawText by remember { mutableStateOf("") }
+    var editorValue by remember { mutableStateOf(TextFieldValue("")) }
+    val undoStack = remember { mutableStateListOf<TextFieldValue>() }
+    val redoStack = remember { mutableStateListOf<TextFieldValue>() }
+    var config by remember { mutableStateOf(loadTextEditorConfig(context)) }
     var isLoading by remember { mutableStateOf(true) }
+    var isSaving by remember { mutableStateOf(false) }
+
+    val docxFile = isDocx || file.name.endsWith(".docx", ignoreCase = true) || file.name.endsWith(".doc", ignoreCase = true)
 
     LaunchedEffect(file) {
+        val freshCfg = loadTextEditorConfig(context)
+        config = freshCfg
         isLoading = true
-        textContent = if (isDocx || file.name.endsWith(".docx", ignoreCase = true) || file.name.endsWith(".doc", ignoreCase = true)) {
-            readDocxContent(file, context)
+        if (docxFile) {
+            textContent = readDocxContent(file, context)
         } else {
-            readTextContent(file, context)
+            val raw = try {
+                readEditableTextContent(file, context)
+            } catch (e: Exception) {
+                ""
+            }
+            originalRawText = raw
+            editorValue = TextFieldValue(raw, TextRange(raw.length))
+            textContent = if (raw.isEmpty()) "(Empty file)" else raw
+            if (freshCfg.openInEditMode) {
+                onEditModeChange(true)
+            }
         }
+        undoStack.clear()
+        redoStack.clear()
         isLoading = false
+    }
+
+    LaunchedEffect(externalSaveTrigger) {
+        if (externalSaveTrigger > 0 && !docxFile && !isSaving) {
+            isSaving = true
+            val contentToSave = editorValue.text
+            val res = writeEditableTextContent(context, file, contentToSave)
+            isSaving = false
+            if (res.isSuccess) {
+                originalRawText = contentToSave
+                textContent = if (contentToSave.isEmpty()) "(Empty file)" else contentToSave
+                onSaved()
+            } else {
+                Toast.makeText(
+                    context,
+                    "Could not save: ${res.exceptionOrNull()?.localizedMessage ?: "Permission denied"}",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
     }
 
     if (isLoading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+            ExpressiveWavyCircularProgress(color = colors.accent)
         }
+    } else if (isEditMode && !docxFile) {
+        TextEditorSurface(
+            textFieldValue = editorValue,
+            onValueChange = { newVal ->
+                if (newVal.text != editorValue.text) {
+                    if (undoStack.size >= 50) undoStack.removeAt(0)
+                    undoStack.add(editorValue)
+                    redoStack.clear()
+                }
+                editorValue = newVal
+            },
+            canUndo = undoStack.isNotEmpty(),
+            canRedo = redoStack.isNotEmpty(),
+            onUndo = {
+                if (undoStack.isNotEmpty()) {
+                    val prev = undoStack.removeAt(undoStack.lastIndex)
+                    redoStack.add(editorValue)
+                    editorValue = prev
+                }
+            },
+            onRedo = {
+                if (redoStack.isNotEmpty()) {
+                    val next = redoStack.removeAt(redoStack.lastIndex)
+                    undoStack.add(editorValue)
+                    editorValue = next
+                }
+            },
+            config = config,
+            onConfigChange = {
+                config = it
+                saveTextEditorConfig(context, it)
+            },
+            onOpenAppearance = { onShowAppearanceSheetChange(true) },
+            hasUnsavedChanges = editorValue.text != originalRawText,
+            isSaving = isSaving,
+            modifier = Modifier.fillMaxSize()
+        )
     } else {
+        val viewerBg = when (config.themePreset) {
+            EditorThemePreset.APP_THEME -> Color.Transparent
+            EditorThemePreset.WARM_PAPER -> Color(0xFFFAF5EA)
+            EditorThemePreset.DARK_INK -> Color(0xFF14161B)
+            EditorThemePreset.HIGH_CONTRAST -> Color(0xFF000000)
+        }
+        val viewerFg = when (config.themePreset) {
+            EditorThemePreset.APP_THEME -> colors.text
+            EditorThemePreset.WARM_PAPER -> Color(0xFF2B2118)
+            EditorThemePreset.DARK_INK -> Color(0xFFE6E9EF)
+            EditorThemePreset.HIGH_CONTRAST -> Color(0xFFFFFFFF)
+        }
         SelectionContainer {
             Text(
                 text = textContent,
                 modifier = Modifier
                     .fillMaxSize()
+                    .background(viewerBg)
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = com.ripple.filemanager.ui.expressive.ExpressiveTheme.colors.text
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = config.fontOption.fontFamily,
+                    fontSize = config.fontSizeSp.sp,
+                    lineHeight = (config.fontSizeSp * config.lineHeightMultiplier).sp,
+                    fontWeight = config.weightOption.fontWeight
+                ),
+                color = viewerFg
             )
         }
+    }
+
+    if (showAppearanceSheet) {
+        TextAppearanceBottomSheet(
+            config = config,
+            isEditing = isEditMode && !docxFile,
+            onConfigChange = {
+                config = it
+                saveTextEditorConfig(context, it)
+            },
+            onDismiss = { onShowAppearanceSheetChange(false) }
+        )
     }
 }
 
@@ -308,7 +488,7 @@ fun ZipViewer(file: File) {
 
     if (isLoading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+            ExpressiveWavyCircularProgress()
         }
     } else if (errorMsg != null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

@@ -1,37 +1,48 @@
 package com.ripple.filemanager.ui
 
-import androidx.compose.ui.res.stringResource
-import com.ripple.filemanager.R
-
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.ripple.filemanager.FileItem
 import com.ripple.filemanager.FileRepository
-import kotlinx.coroutines.Dispatchers
+import com.ripple.filemanager.R
+import com.ripple.filemanager.ui.expressive.*
+import com.ripple.filemanager.ui.theme.LocalAppFont
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FolderPickerDialog(
     initialPath: String = android.os.Environment.getExternalStorageDirectory().path,
+    title: String = "SELECT LOCATION",
+    confirmLabel: String? = null,
     onDismiss: () -> Unit,
     onFolderSelected: (String) -> Unit,
     cornerRoundness: Float = 0.5f
 ) {
     val context = LocalContext.current
+    val colors = ExpressiveTheme.colors
     var currentPath by remember { mutableStateOf(initialPath) }
     var folders by remember { mutableStateOf<List<FileItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
@@ -52,64 +63,188 @@ fun FolderPickerDialog(
         loadFolders(currentPath)
     }
 
-    com.ripple.filemanager.ui.GradientAlertDialog(
+    val dialogShape = dynamicRoundShape(28f)
+    val rootPath = android.os.Environment.getExternalStorageDirectory().path
+
+    Dialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.fillMaxHeight(0.8f).fillMaxWidth(0.9f),
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (currentPath != android.os.Environment.getExternalStorageDirectory().path) {
-                    IconButton(onClick = {
-                        val parent = File(currentPath).parent
-                        if (parent != null) {
-                            loadFolders(parent)
-                        }
-                    }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back), tint = com.ripple.filemanager.ui.theme.SkylineColors.Amber)
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.90f)
+                .fillMaxHeight(0.76f)
+                .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), dialogShape),
+            shape = dialogShape,
+            color = colors.container
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (currentPath != rootPath) {
+                        CookieIconButton(
+                            onClick = {
+                                val parent = File(currentPath).parent
+                                if (parent != null) loadFolders(parent)
+                            },
+                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            bgColor = colors.card,
+                            iconTint = colors.text,
+                            description = stringResource(R.string.back),
+                            size = 38.dp
+                        )
+                    } else {
+                        CookieIcon(
+                            icon = Icons.Outlined.FolderOpen,
+                            bgColor = ExpressiveTokens.PastelPeach,
+                            iconTint = ExpressiveTokens.OnPastel,
+                            size = 38.dp,
+                            lobes = 8
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = LocalAppFont.current,
+                            color = colors.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = currentPath,
+                            fontSize = 12.sp,
+                            fontFamily = LocalAppFont.current,
+                            color = colors.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
-                com.ripple.filemanager.ui.MonoLabel("SELECT LOCATION", color = com.ripple.filemanager.ui.theme.SkylineColors.Amber, fontSize = 16)
-            }
-        },
-        text = {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Text(currentPath, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(modifier = Modifier.height(8.dp))
-                if (isLoading) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                } else if (folders.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(stringResource(R.string.no_folders_here))
-                    }
-                } else {
-                    LazyColumn(modifier = Modifier.fillMaxSize()) {
-                        items(folders) { folder ->
-                            ListItem(
-                                headlineContent = { Text(folder.name) },
-                                leadingContent = { Icon(Icons.Default.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                                modifier = Modifier.clickable {
-                                    loadFolders(folder.path)
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .clip(dynamicRoundShape(20f))
+                        .background(colors.card)
+                ) {
+                    when {
+                        isLoading -> {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                ExpressiveWavyCircularProgress(color = colors.accent)
+                            }
+                        }
+                        folders.isEmpty() -> {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                CookieIcon(
+                                    icon = Icons.Outlined.FolderOpen,
+                                    bgColor = colors.insetCard,
+                                    iconTint = colors.muted,
+                                    size = 48.dp,
+                                    lobes = 8
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = stringResource(R.string.no_folders_here),
+                                    fontSize = 14.sp,
+                                    fontFamily = LocalAppFont.current,
+                                    color = colors.muted
+                                )
+                            }
+                        }
+                        else -> {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                items(folders, key = { it.path }) { folder ->
+                                    val interactionSource = remember { MutableInteractionSource() }
+                                    val rowShape = dynamicRoundShape(16f)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .pressScale(pressedScale = 0.97f, interactionSource = interactionSource)
+                                            .clip(rowShape)
+                                            .background(colors.container.copy(alpha = 0.7f))
+                                            .clickable(
+                                                interactionSource = interactionSource,
+                                                indication = null,
+                                                onClick = { loadFolders(folder.path) }
+                                            )
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        CookieIcon(
+                                            icon = Icons.Outlined.Folder,
+                                            bgColor = getFolderAccent(folder.name),
+                                            iconTint = ExpressiveTokens.OnPastel,
+                                            size = 36.dp,
+                                            lobes = cookieLobesForName(folder.name)
+                                        )
+                                        Text(
+                                            text = folder.name,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            fontFamily = LocalAppFont.current,
+                                            color = colors.text,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
                                 }
-                            )
-                            HorizontalDivider()
+                            }
                         }
                     }
                 }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = onDismiss,
+                        shape = dynamicRoundShape(16f)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cancel),
+                            fontFamily = LocalAppFont.current,
+                            color = colors.muted
+                        )
+                    }
+                    Button(
+                        onClick = { onFolderSelected(currentPath) },
+                        shape = dynamicRoundShape(18f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.accent,
+                            contentColor = colors.ink
+                        )
+                    ) {
+                        Text(
+                            text = confirmLabel ?: stringResource(R.string.extract_action),
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = LocalAppFont.current
+                        )
+                    }
+                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onFolderSelected(currentPath) }) {
-                Text(stringResource(R.string.extract_action), color = com.ripple.filemanager.ui.theme.SkylineColors.Amber)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel), color = com.ripple.filemanager.ui.theme.SkylineColors.TextDim)
-            }
-        },
-        containerColor = com.ripple.filemanager.ui.theme.SkylineColors.Surface,
-        shape = getDynamicCornerShape(12f, cornerRoundness)
-    )
+        }
+    }
 }

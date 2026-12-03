@@ -298,6 +298,8 @@ data class AppState(
     val subTextScale: Float = 1.0f,
     val invertText: Boolean = false,
     val gridColumns: Int = 2,
+    val gridCardScale: Float = 1.0f,
+    val folderContainerStyle: FolderContainerStyle = FolderContainerStyle.BLURRED,
     val cornerRoundness: Float = 0.5f,
     val showCleanerScreen: Boolean = false,
     val authRequestReason: AuthReason? = null,
@@ -477,6 +479,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val savedSubScale = prefs.getFloat("sub_text_scale", 1.0f)
         val savedInvertText = prefs.getBoolean("invert_text", false)
         val savedGridColumns = prefs.getInt("grid_columns", 2)
+        val savedGridCardScale = prefs.getFloat("grid_card_scale", 1.0f).coerceIn(0.70f, 1.35f)
+        val savedFolderContainerStyle = FolderContainerStyle.fromString(prefs.getString("folder_container_style", null))
         val savedCornerRoundness = prefs.getFloat("corner_roundness", 0.5f)
         val savedIsListMode = prefs.getBoolean("is_list_mode", false)
         
@@ -534,6 +538,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             invertText = savedInvertText,
             isListMode = savedIsListMode,
             gridColumns = savedGridColumns,
+            gridCardScale = savedGridCardScale,
+            folderContainerStyle = savedFolderContainerStyle,
             cornerRoundness = savedCornerRoundness,
             customAppName = savedCustomAppName,
             launcherPreset = savedLauncherPreset,
@@ -899,11 +905,71 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private var activeFolderObserver: android.os.FileObserver? = null
+    private var watchedLocationPath: String? = null
+    private var folderObserverDebounceJob: kotlinx.coroutines.Job? = null
+
+    private fun watchLocalFolder(location: String) {
+        val isLocalDir = location.startsWith("/") && java.io.File(location).isDirectory
+        if (!isLocalDir) {
+            if (watchedLocationPath != null) {
+                activeFolderObserver?.stopWatching()
+                activeFolderObserver = null
+                watchedLocationPath = null
+            }
+            return
+        }
+        if (location == watchedLocationPath && activeFolderObserver != null) return
+
+        activeFolderObserver?.stopWatching()
+        watchedLocationPath = location
+        val mask = android.os.FileObserver.CREATE or
+            android.os.FileObserver.DELETE or
+            android.os.FileObserver.MOVED_FROM or
+            android.os.FileObserver.MOVED_TO or
+            android.os.FileObserver.CLOSE_WRITE
+
+        val onFsEvent: () -> Unit = {
+            folderObserverDebounceJob?.cancel()
+            folderObserverDebounceJob = viewModelScope.launch(Dispatchers.IO) {
+                kotlinx.coroutines.delay(500L)
+                val st = _state.value
+                if (st.location == location && !st.isSelectionMode && st.query.isEmpty()) {
+                    loadFiles(location)
+                }
+            }
+        }
+
+        val observer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            object : android.os.FileObserver(java.io.File(location), mask) {
+                override fun onEvent(event: Int, path: String?) {
+                    onFsEvent()
+                }
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            object : android.os.FileObserver(location, mask) {
+                override fun onEvent(event: Int, path: String?) {
+                    onFsEvent()
+                }
+            }
+        }
+        try {
+            observer.startWatching()
+            activeFolderObserver = observer
+        } catch (_: Exception) {
+            activeFolderObserver = null
+            watchedLocationPath = null
+        }
+    }
+
     private fun loadFiles(location: String) {
         if (location == "send") {
+            watchLocalFolder("")
             _state.update { it.copy(isLoading = false, files = persistentListOf(), location = location) }
             return
         }
+        watchLocalFolder(location)
         loadJob?.cancel()
         loadJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val startMs = android.os.SystemClock.elapsedRealtime()
@@ -1487,11 +1553,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return raw.filter {
             if (com.ripple.filemanager.vault.VaultManager.isVaultFileOrPath(getApplication(), it.path)) return@filter false
             val hiddenMatch = st.showHiddenFiles || !it.isHidden
-            val filterMatch = st.location.startsWith("category/") || st.filter == "all" || 
-                (st.filter == "music" && it.type == "audio") ||
+            val filterMatch = st.location.startsWith("category/") || st.filter == "all" ||
+                (st.filter == "folders" && it.type == "folder") ||
+                ((st.filter == "image" || st.filter == "images") && it.type == "image") ||
+                ((st.filter == "video" || st.filter == "videos") && it.type == "video") ||
+                ((st.filter == "music" || st.filter == "audio") && it.type == "audio") ||
                 (st.filter == "apk" && it.type == "apk") ||
+                ((st.filter == "archive" || st.filter == "archives") && (it.type == "archive" || it.kind == "archive")) ||
                 (st.filter == "media" && (it.type == "image" || it.type == "video" || it.type == "audio")) ||
-                (st.filter == "doc" && it.kind == "doc")
+                ((st.filter == "doc" || st.filter == "docs") && (it.type == "doc" || it.kind == "doc"))
             val searchMatch = it.name.contains(st.query, ignoreCase = true)
             hiddenMatch && filterMatch && searchMatch
         }.sortedWith(
@@ -2240,6 +2310,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(gridColumns = columns) }
     }
 
+    fun setGridCardScale(scale: Float) {
+        val clamped = scale.coerceIn(0.70f, 1.35f)
+        prefs.edit().putFloat("grid_card_scale", clamped).apply()
+        _state.update { it.copy(gridCardScale = clamped) }
+    }
+
+    fun setFolderContainerStyle(style: FolderContainerStyle) {
+        prefs.edit().putString("folder_container_style", style.name).apply()
+        _state.update { it.copy(folderContainerStyle = style) }
+    }
+
     fun setCornerRoundness(value: Float) {
         prefs.edit().putFloat("corner_roundness", value).apply()
         _state.update { it.copy(cornerRoundness = value) }
@@ -2314,6 +2395,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 currentNumber++
             }
             
+            clearSelection()
+            setShowBatchRenameDialog(false)
+            setLocation(_state.value.location)
+            if (anyFailed) {
+                setErrorMessage("Failed to rename some files")
+            }
+        }
+    }
+
+    fun batchRenameMapped(pathToNewName: List<Pair<String, String>>) {
+        viewModelScope.launch {
+            var anyFailed = false
+            for ((path, newName) in pathToNewName) {
+                val trimmed = newName.trim()
+                if (trimmed.isEmpty()) continue
+                val fileName = java.io.File(path).name
+                if (trimmed == fileName) continue
+                val success = repository.renameFile(path, trimmed)
+                if (success) {
+                    val newPath = java.io.File(path).parentFile?.absolutePath + "/" + trimmed
+                    repository.logRecentAction(newPath, "Renamed from $fileName")
+                } else {
+                    anyFailed = true
+                }
+            }
             clearSelection()
             setShowBatchRenameDialog(false)
             setLocation(_state.value.location)
@@ -3983,6 +4089,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         super.onCleared()
+        folderObserverDebounceJob?.cancel()
+        activeFolderObserver?.stopWatching()
+        activeFolderObserver = null
         musicJob?.cancel()
         exoPlayer?.release()
         exoPlayer = null

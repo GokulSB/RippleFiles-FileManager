@@ -4,6 +4,7 @@ import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,16 +12,18 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -85,6 +88,32 @@ fun ExpressiveCloudScreen(
     var showSortSheet by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
     var showLogoutConfirmForConn by remember { mutableStateOf<CloudConnection?>(null) }
+    var cloudCategoryFilter by remember { mutableStateOf("all") }
+    var sizeFilter by remember { mutableStateOf(FileSizeFilter.ALL) }
+    var letterFilter by remember { mutableStateOf(FileLetterFilter.ALL) }
+    var dateFilter by remember { mutableStateOf(FileDateFilter.ALL) }
+    var selectedExtension by remember(state.location) { mutableStateOf<String?>(null) }
+
+    val availableExtensions = remember(state.files) {
+        extractAvailableExtensions(state.files)
+    }
+    val activeFilterCount = remember(cloudCategoryFilter, sizeFilter, letterFilter, dateFilter, selectedExtension) {
+        countActiveFileFilters(
+            categoryFilter = cloudCategoryFilter,
+            sizeFilter = sizeFilter,
+            letterFilter = letterFilter,
+            dateFilter = dateFilter,
+            selectedExtension = selectedExtension
+        )
+    }
+    val resetCloudFilters: () -> Unit = {
+        cloudCategoryFilter = "all"
+        sizeFilter = FileSizeFilter.ALL
+        letterFilter = FileLetterFilter.ALL
+        dateFilter = FileDateFilter.ALL
+        selectedExtension = null
+        if (state.filter != "all") onAction(AppAction.SetFilter("all"))
+    }
 
     // Build the list of active/authenticated cloud connections
     val activeConnections = remember(
@@ -565,47 +594,89 @@ fun ExpressiveCloudScreen(
                     ExpressiveChip(
                         label = "Sort: ${state.sortMode.name.lowercase().replaceFirstChar { it.uppercase() }}",
                         selected = false,
-                        icon = Icons.Outlined.Sort,
+                        icon = androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Sort,
                         onClick = { showSortSheet = true }
                     )
                     ExpressiveChip(
-                        label = if (state.filter == "all") "Filter" else state.filter.replaceFirstChar { it.uppercase() },
-                        selected = state.filter != "all",
+                        label = when {
+                            activeFilterCount > 1 -> "Filter ($activeFilterCount)"
+                            cloudCategoryFilter != "all" -> browseCategoryFilterLabel(cloudCategoryFilter)
+                            activeFilterCount == 1 -> "Filter (1)"
+                            else -> "Filter"
+                        },
+                        selected = activeFilterCount > 0,
                         icon = Icons.Outlined.FilterList,
                         onClick = { showFilterSheet = true }
                     )
                 }
 
-                // View Mode Toggle (List / Grid)
+                // Hidden Files + View Mode Toggle (List / Grid)
                 Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colors.card)
-                        .padding(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
-                        onClick = { onAction(AppAction.SetListMode(true)) },
-                        modifier = Modifier.size(32.dp)
+                    ShowHiddenFilesButton(
+                        showHidden = state.showHiddenFiles,
+                        onToggle = { onAction(AppAction.SetShowHiddenFiles(!state.showHiddenFiles)) },
+                        size = 36.dp
+                    )
+
+                    val viewToggleShape = dynamicRoundShape(12f, 20f)
+                    Row(
+                        modifier = Modifier
+                            .clip(viewToggleShape)
+                            .background(colors.card)
+                            .padding(2.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            Icons.Default.ViewList,
-                            contentDescription = "List view",
-                            tint = if (state.isListMode) colors.accent else colors.muted,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        IconButton(
+                            onClick = { onAction(AppAction.SetListMode(true)) },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                androidx.compose.material.icons.Icons.AutoMirrored.Filled.ViewList,
+                                contentDescription = "List view",
+                                tint = if (state.isListMode) colors.accent else colors.muted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { onAction(AppAction.SetListMode(false)) },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.GridView,
+                                contentDescription = "Grid view",
+                                tint = if (!state.isListMode) colors.accent else colors.muted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
-                    IconButton(
-                        onClick = { onAction(AppAction.SetListMode(false)) },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.GridView,
-                            contentDescription = "Grid view",
-                            tint = if (!state.isListMode) colors.accent else colors.muted,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                }
+            }
+
+            if (activeFilterCount > 0) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ActiveFileFilterChipsContent(
+                        categoryFilter = cloudCategoryFilter,
+                        sizeFilter = sizeFilter,
+                        letterFilter = letterFilter,
+                        dateFilter = dateFilter,
+                        selectedExtension = selectedExtension,
+                        onClearCategory = { cloudCategoryFilter = "all" },
+                        onClearSize = { sizeFilter = FileSizeFilter.ALL },
+                        onClearLetter = { letterFilter = FileLetterFilter.ALL },
+                        onClearDate = { dateFilter = FileDateFilter.ALL },
+                        onClearExtension = { selectedExtension = null },
+                        onClearAll = resetCloudFilters
+                    )
                 }
             }
 
@@ -663,46 +734,107 @@ fun ExpressiveCloudScreen(
                     }
                 }
             } else {
-                if (state.isListMode) {
-                    LazyColumn(
+                val filteredCloudFiles = remember(
+                    state.files,
+                    cloudCategoryFilter,
+                    sizeFilter,
+                    letterFilter,
+                    dateFilter,
+                    selectedExtension
+                ) {
+                    val nowMs = System.currentTimeMillis()
+                    state.files.filter { file ->
+                        matchesAdvancedFileFilters(
+                            file = file,
+                            categoryFilter = cloudCategoryFilter,
+                            sizeFilter = sizeFilter,
+                            letterFilter = letterFilter,
+                            dateFilter = dateFilter,
+                            selectedExtension = selectedExtension,
+                            nowMs = nowMs
+                        )
+                    }
+                }
+                if (filteredCloudFiles.isEmpty()) {
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(bottom = 130.dp)
+                        contentAlignment = Alignment.Center
                     ) {
-                        items(state.files, key = { it.id }) { file ->
-                            BrowseListRow(
-                                file = file,
-                                isSelected = state.selectedFiles.contains(file.id),
-                                onSelect = { onAction(AppAction.ToggleSelection(file.id)) },
-                                onClick = { onFileClick(file) },
-                                onMenuClick = { onFileMenuClick(file) }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(bottom = 60.dp)
+                        ) {
+                            Text(
+                                text = "No files match the active filters",
+                                fontSize = 15.sp,
+                                color = colors.muted
+                            )
+                            ExpressiveChip(
+                                label = "Reset filters",
+                                selected = true,
+                                onClick = resetCloudFilters
                             )
                         }
                     }
                 } else {
-                    val columns = state.gridColumns.coerceIn(2, 4)
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(columns),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 130.dp)
-                    ) {
-                        items(state.files, key = { it.id }) { file ->
-                            BrowseGridCard(
-                                file = file,
-                                isSelected = state.selectedFiles.contains(file.id),
-                                onSelect = { onAction(AppAction.ToggleSelection(file.id)) },
-                                onClick = { onFileClick(file) },
-                                onMenuClick = { onFileMenuClick(file) },
-                                columns = columns
-                            )
+                val reduced = ExpressiveMotion.isReducedMotion()
+                androidx.compose.animation.AnimatedContent(
+                    targetState = state.isListMode,
+                    transitionSpec = {
+                        if (reduced) {
+                            androidx.compose.animation.fadeIn(androidx.compose.animation.core.snap()) togetherWith androidx.compose.animation.fadeOut(androidx.compose.animation.core.snap())
+                        } else {
+                            androidx.compose.animation.fadeIn(ExpressiveMotion.FastTween) togetherWith androidx.compose.animation.fadeOut(ExpressiveMotion.FadeTween)
+                        }
+                    },
+                    label = "cloud_list_grid_toggle",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) { listMode ->
+                    if (listMode) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(bottom = 130.dp)
+                        ) {
+                            items(filteredCloudFiles, key = { it.id }) { file ->
+                                BrowseListRow(
+                                    file = file,
+                                    isSelected = state.selectedFiles.contains(file.id),
+                                    onSelect = { onAction(AppAction.ToggleSelection(file.id)) },
+                                    onClick = { onFileClick(file) },
+                                    onMenuClick = { onFileMenuClick(file) },
+                                    modifier = Modifier.animateItem(placementSpec = ExpressiveMotion.IntOffsetSpringSpec)
+                                )
+                            }
+                        }
+                    } else {
+                        val columns = state.gridColumns.coerceIn(2, 4)
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(columns),
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(bottom = 130.dp)
+                        ) {
+                            items(filteredCloudFiles, key = { it.id }) { file ->
+                                BrowseGridCard(
+                                    file = file,
+                                    isSelected = state.selectedFiles.contains(file.id),
+                                    onSelect = { onAction(AppAction.ToggleSelection(file.id)) },
+                                    onClick = { onFileClick(file) },
+                                    onMenuClick = { onFileMenuClick(file) },
+                                    columns = columns,
+                                    modifier = Modifier.animateItem(placementSpec = ExpressiveMotion.IntOffsetSpringSpec)
+                                )
+                            }
                         }
                     }
+                }
                 }
             }
         }
@@ -720,13 +852,20 @@ fun ExpressiveCloudScreen(
     }
 
     if (showFilterSheet) {
-        FilterBottomSheet(
-            currentFilter = state.filter,
-            onDismiss = { showFilterSheet = false },
-            onSelectFilter = {
-                onAction(AppAction.SetFilter(it))
-                showFilterSheet = false
-            }
+        ExpressiveFileFilterBottomSheet(
+            sizeFilter = sizeFilter,
+            letterFilter = letterFilter,
+            dateFilter = dateFilter,
+            selectedExtension = selectedExtension,
+            availableExtensions = availableExtensions,
+            categoryFilter = cloudCategoryFilter,
+            onCategoryChange = { cloudCategoryFilter = it },
+            onSizeChange = { sizeFilter = it },
+            onLetterChange = { letterFilter = it },
+            onDateChange = { dateFilter = it },
+            onExtensionChange = { selectedExtension = it },
+            onResetAll = resetCloudFilters,
+            onDismiss = { showFilterSheet = false }
         )
     }
 

@@ -11,9 +11,17 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.graphics.shapes.CornerRounding
+import androidx.graphics.shapes.Morph
+import androidx.graphics.shapes.RoundedPolygon
+import androidx.graphics.shapes.circle
+import androidx.graphics.shapes.rectangle
+import androidx.graphics.shapes.star
+import androidx.graphics.shapes.toPath
 import com.ripple.filemanager.IconShapeType
 import kotlin.math.abs
 import kotlin.math.cos
@@ -289,5 +297,72 @@ fun rememberIconShape(
 ): Shape {
     return remember(type, lobes, amplitude, cornerRoundness) {
         IconShapes.forType(type, lobes = lobes, amplitude = amplitude, cornerRoundness = cornerRoundness)
+    }
+}
+
+/**
+ * Wraps `androidx.graphics.shapes.Morph` as a Compose [Shape], smoothly morphing
+ * between normalized [-1..1] [RoundedPolygon] shapes scaled to fit the component bounds.
+ */
+class MorphingPolygonShape(
+    private val morph: Morph,
+    private val progress: Float,
+    private val rotationDegrees: Float = 0f
+) : Shape {
+    private val androidPath = android.graphics.Path()
+    private val matrix = android.graphics.Matrix()
+
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density
+    ): Outline {
+        if (size.width <= 0f || size.height <= 0f) {
+            return Outline.Rectangle(androidx.compose.ui.geometry.Rect.Zero)
+        }
+        androidPath.rewind()
+        morph.toPath(progress.coerceIn(0f, 1f), androidPath)
+        matrix.reset()
+        if (rotationDegrees != 0f) {
+            matrix.postRotate(rotationDegrees)
+        }
+        matrix.postScale(size.width * 0.5f, size.height * 0.5f)
+        matrix.postTranslate(size.width * 0.5f, size.height * 0.5f)
+        androidPath.transform(matrix)
+        return Outline.Generic(androidPath.asComposePath())
+    }
+}
+
+/**
+ * Builds a morphable [Morph] between the resting expressive polygon and a snug rounded squircle/circle
+ * for FAB, selection, or interactive highlight state transitions.
+ */
+@Composable
+fun rememberExpressiveFabMorph(
+    iconShapeType: IconShapeType,
+    cornerRoundness: Float
+): Morph {
+    val round = cornerRoundness.coerceIn(0.05f, 1f)
+    return remember(iconShapeType, round) {
+        val start = when (iconShapeType) {
+            IconShapeType.COOKIE, IconShapeType.AUTO -> RoundedPolygon.star(
+                numVerticesPerRadius = 10,
+                radius = 1f,
+                innerRadius = (1f - 0.14f * round).coerceIn(0.80f, 0.96f),
+                rounding = CornerRounding(radius = 0.32f * round)
+            )
+            IconShapeType.CIRCLE -> RoundedPolygon.circle(numVertices = 10)
+            else -> RoundedPolygon.rectangle(
+                width = 2f,
+                height = 2f,
+                rounding = CornerRounding(radius = (0.55f * round).coerceIn(0.08f, 0.95f))
+            )
+        }
+        val end = RoundedPolygon.rectangle(
+            width = 2f,
+            height = 2f,
+            rounding = CornerRounding(radius = (0.45f * round + 0.15f).coerceIn(0.15f, 0.72f))
+        )
+        Morph(start, end)
     }
 }

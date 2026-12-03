@@ -399,7 +399,7 @@ fun FilePickerDialog(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center
                         ) {
-                            CircularProgressIndicator(color = colors.accent)
+                            ExpressiveWavyCircularProgress(color = colors.accent)
                         }
                     } else if (folders.isEmpty() && files.isEmpty()) {
                         Column(

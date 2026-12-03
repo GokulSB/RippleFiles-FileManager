@@ -45,8 +45,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,6 +61,8 @@ import com.ripple.filemanager.ui.expressive.CookieIcon
 import com.ripple.filemanager.ui.expressive.CookieIconButton
 import com.ripple.filemanager.ui.expressive.ExpressiveTheme
 import com.ripple.filemanager.ui.expressive.ExpressiveTokens
+import com.ripple.filemanager.ui.expressive.ExpressiveWavyCircularProgress
+import com.ripple.filemanager.ui.expressive.dynamicRoundShape
 import com.ripple.filemanager.ui.expressive.pressScale
 import com.ripple.filemanager.ui.theme.LocalAppFont
 import kotlinx.coroutines.Dispatchers
@@ -96,6 +100,60 @@ fun DocumentViewerScreen(
     val isPdf = ext == "pdf"
     val isDocx = ext == "docx" || ext == "doc"
     val isMd = ext == "md"
+    val isEditableText = !isPdf && !isDocx
+
+    // Editor & typography state
+    var editorConfig by remember { mutableStateOf(loadTextEditorConfig(context)) }
+    var isEditMode by remember { mutableStateOf(false) }
+    var openedDirectlyInEdit by remember { mutableStateOf(false) }
+    var originalRawText by remember { mutableStateOf("") }
+    var editorValue by remember { mutableStateOf(TextFieldValue("")) }
+    val undoStack = remember { mutableStateListOf<TextFieldValue>() }
+    val redoStack = remember { mutableStateListOf<TextFieldValue>() }
+    var showAppearanceSheet by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
+    var showUnsavedDialog by remember { mutableStateOf(false) }
+    val hasUnsavedChanges = isEditMode && editorValue.text != originalRawText
+
+    // Thumbnail Cache (LRU)
+    val thumbnailCache = remember { object : LruCache<Int, Bitmap>(25) {} }
+    // High Res Page Cache (LRU)
+    val pageCache = remember { object : LruCache<Int, Bitmap>(5) {} }
+
+    suspend fun createAndLoadSynthetic(
+        overrideText: String? = null,
+        cfg: TextEditorConfig = editorConfig
+    ): SyntheticDocumentRenderer {
+        val source = when {
+            isDocx -> DocumentSource.Docx(file)
+            isMd -> DocumentSource.Markdown(file)
+            else -> DocumentSource.Txt(file)
+        }
+        val bgInt = when (cfg.themePreset) {
+            EditorThemePreset.WARM_PAPER -> android.graphics.Color.rgb(250, 245, 234)
+            EditorThemePreset.DARK_INK -> android.graphics.Color.rgb(20, 22, 27)
+            EditorThemePreset.HIGH_CONTRAST -> android.graphics.Color.BLACK
+            EditorThemePreset.APP_THEME -> android.graphics.Color.WHITE
+        }
+        val fgInt = when (cfg.themePreset) {
+            EditorThemePreset.DARK_INK -> android.graphics.Color.rgb(230, 233, 239)
+            EditorThemePreset.HIGH_CONTRAST -> android.graphics.Color.WHITE
+            EditorThemePreset.WARM_PAPER -> android.graphics.Color.rgb(43, 33, 24)
+            EditorThemePreset.APP_THEME -> android.graphics.Color.rgb(28, 27, 31)
+        }
+        val synth = SyntheticDocumentRenderer(
+            context = context,
+            file = file,
+            type = source,
+            textSizePx = (cfg.fontSizeSp * 2.5f).coerceIn(24f, 80f),
+            customTypeface = cfg.fontOption.toAndroidTypeface(context, cfg.weightOption),
+            lineSpacingMultiplier = cfg.lineHeightMultiplier,
+            backgroundColorInt = bgInt,
+            textColorInt = fgInt
+        )
+        synth.loadAndPaginateAsync(overrideText)
+        return synth
+    }
 
     DisposableEffect(fileItem.path) {
         onDispose {
@@ -105,10 +163,16 @@ fun DocumentViewerScreen(
     }
 
     LaunchedEffect(fileItem.path) {
+        val freshCfg = loadTextEditorConfig(context)
+        editorConfig = freshCfg
         isLoading = true
         errorMessage = null
         showPasswordPrompt = false
         passwordPromptError = null
+        isEditMode = false
+        openedDirectlyInEdit = false
+        undoStack.clear()
+        redoStack.clear()
         withContext(Dispatchers.IO) {
             try {
                 val newRenderer: DocumentRenderer = if (isPdf) {
@@ -118,21 +182,28 @@ fun DocumentViewerScreen(
                     }
                     pdf
                 } else {
-                    val source = when {
-                        isDocx -> DocumentSource.Docx(file)
-                        isMd -> DocumentSource.Markdown(file)
-                        else -> DocumentSource.Txt(file)
+                    val synth = createAndLoadSynthetic(overrideText = null, cfg = freshCfg)
+                    if (isEditableText) {
+                        val raw = synth.rawEditableContent
+                        withContext(Dispatchers.Main) {
+                            originalRawText = raw
+                            editorValue = TextFieldValue(raw, TextRange(raw.length))
+                        }
                     }
-                    val synth = SyntheticDocumentRenderer(context, file, source)
-                    synth.loadAndPaginateAsync()
                     synth
                 }
 
                 withContext(Dispatchers.Main) {
+                    thumbnailCache.evictAll()
+                    pageCache.evictAll()
                     renderer?.close()
                     renderer = newRenderer
                     pageCount = newRenderer.pageCount
                     isLoading = false
+                    if (isEditableText && freshCfg.openInEditMode) {
+                        openedDirectlyInEdit = true
+                        isEditMode = true
+                    }
                 }
             } catch (e: PasswordRequiredException) {
                 withContext(Dispatchers.Main) {
@@ -155,11 +226,6 @@ fun DocumentViewerScreen(
         }
     }
 
-    // Thumbnail Cache (LRU)
-    val thumbnailCache = remember { object : LruCache<Int, Bitmap>(25) {} }
-    // High Res Page Cache (LRU)
-    val pageCache = remember { object : LruCache<Int, Bitmap>(5) {} }
-
     val pagerState = rememberPagerState(pageCount = { pageCount.coerceAtLeast(1) })
     val listState = rememberLazyListState()
     var scale by remember { mutableFloatStateOf(1f) }
@@ -167,8 +233,77 @@ fun DocumentViewerScreen(
     var bookmarkedPages by remember { mutableStateOf(setOf<Int>()) }
     var isBottomExpanded by remember { mutableStateOf(false) }
 
+    fun saveEditedText(exitEditAfter: Boolean = false) {
+        if (isSaving) return
+        val contentToSave = editorValue.text
+        isSaving = true
+        coroutineScope.launch {
+            val result = writeEditableTextContent(context, file, contentToSave)
+            if (result.isSuccess) {
+                originalRawText = contentToSave
+                val updatedRenderer = withContext(Dispatchers.IO) {
+                    createAndLoadSynthetic(overrideText = contentToSave, cfg = editorConfig)
+                }
+                thumbnailCache.evictAll()
+                pageCache.evictAll()
+                renderer?.close()
+                renderer = updatedRenderer
+                pageCount = updatedRenderer.pageCount
+                isSaving = false
+                if (exitEditAfter) {
+                    if (openedDirectlyInEdit) {
+                        onClose()
+                    } else {
+                        isEditMode = false
+                    }
+                }
+                onAction(AppAction.ShowToast("File saved"))
+                onAction(AppAction.Reload)
+            } else {
+                isSaving = false
+                val err = result.exceptionOrNull()?.localizedMessage ?: "Permission denied"
+                onAction(AppAction.ShowToast("Could not save: $err"))
+            }
+        }
+    }
+
+    fun updateTypography(newCfg: TextEditorConfig) {
+        editorConfig = newCfg
+        saveTextEditorConfig(context, newCfg)
+        if (!isPdf && !isEditMode) {
+            coroutineScope.launch {
+                val currentText = if (isEditableText) editorValue.text else (renderer as? SyntheticDocumentRenderer)?.rawEditableContent
+                val updated = withContext(Dispatchers.IO) {
+                    createAndLoadSynthetic(overrideText = currentText, cfg = newCfg)
+                }
+                thumbnailCache.evictAll()
+                pageCache.evictAll()
+                renderer?.close()
+                renderer = updated
+                pageCount = updated.pageCount
+            }
+        }
+    }
+
+    fun handleBackAction() {
+        when {
+            showAppearanceSheet -> showAppearanceSheet = false
+            isEditMode -> {
+                if (hasUnsavedChanges) {
+                    showUnsavedDialog = true
+                } else if (openedDirectlyInEdit) {
+                    onClose()
+                } else {
+                    isEditMode = false
+                }
+            }
+            isBottomExpanded -> isBottomExpanded = false
+            else -> onClose()
+        }
+    }
+
     androidx.activity.compose.BackHandler {
-        if (isBottomExpanded) isBottomExpanded = false else onClose()
+        handleBackAction()
     }
 
     LaunchedEffect(pagerState.currentPage) {
@@ -184,14 +319,64 @@ fun DocumentViewerScreen(
             fileItem = fileItem,
             currentPage = pagerState.currentPage,
             pageCount = pageCount,
-            onBack = onClose
+            isEditable = isEditableText,
+            isEditMode = isEditMode,
+            hasUnsavedChanges = hasUnsavedChanges,
+            isSaving = isSaving,
+            onBack = { handleBackAction() },
+            onEnterEdit = {
+                isBottomExpanded = false
+                openedDirectlyInEdit = false
+                isEditMode = true
+            },
+            onPreview = {
+                openedDirectlyInEdit = false
+                isEditMode = false
+            },
+            onOpenAppearance = { showAppearanceSheet = true },
+            onSave = { saveEditedText(exitEditAfter = false) }
         )
 
         when {
+            isEditMode -> {
+                TextEditorSurface(
+                    textFieldValue = editorValue,
+                    onValueChange = { newVal ->
+                        if (newVal.text != editorValue.text) {
+                            if (undoStack.size >= 50) undoStack.removeAt(0)
+                            undoStack.add(editorValue)
+                            redoStack.clear()
+                        }
+                        editorValue = newVal
+                    },
+                    canUndo = undoStack.isNotEmpty(),
+                    canRedo = redoStack.isNotEmpty(),
+                    onUndo = {
+                        if (undoStack.isNotEmpty()) {
+                            val prev = undoStack.removeAt(undoStack.lastIndex)
+                            redoStack.add(editorValue)
+                            editorValue = prev
+                        }
+                    },
+                    onRedo = {
+                        if (redoStack.isNotEmpty()) {
+                            val next = redoStack.removeAt(redoStack.lastIndex)
+                            undoStack.add(editorValue)
+                            editorValue = next
+                        }
+                    },
+                    config = editorConfig,
+                    onConfigChange = { updateTypography(it) },
+                    onOpenAppearance = { showAppearanceSheet = true },
+                    hasUnsavedChanges = hasUnsavedChanges,
+                    isSaving = isSaving,
+                    modifier = Modifier.weight(1f)
+                )
+            }
             isLoading -> {
                 Box(modifier = Modifier.fillMaxSize().weight(1f), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = colors.accent)
+                        ExpressiveWavyCircularProgress(color = colors.accent)
                         Spacer(modifier = Modifier.height(14.dp))
                         Text(
                             text = if (isDocx) "Reading document…" else "Loading…",
@@ -327,10 +512,95 @@ fun DocumentViewerScreen(
                     onToggleExpand = { isBottomExpanded = !isBottomExpanded },
                     onAction = onAction,
                     context = context,
-                    fullText = (renderer as? SyntheticDocumentRenderer)?.fullTextContent
+                    fullText = (renderer as? SyntheticDocumentRenderer)?.fullTextContent,
+                    onEditClick = if (isEditableText) {
+                        {
+                            isBottomExpanded = false
+                            isEditMode = true
+                        }
+                    } else null,
+                    onAppearanceClick = if (!isPdf) {
+                        {
+                            isBottomExpanded = false
+                            showAppearanceSheet = true
+                        }
+                    } else null
                 )
             }
         }
+    }
+
+    if (showAppearanceSheet) {
+        TextAppearanceBottomSheet(
+            config = editorConfig,
+            isEditing = isEditMode,
+            onConfigChange = { updateTypography(it) },
+            onDismiss = { showAppearanceSheet = false }
+        )
+    }
+
+    if (showUnsavedDialog) {
+        AlertDialog(
+            onDismissRequest = { showUnsavedDialog = false },
+            containerColor = colors.container,
+            shape = dynamicRoundShape(26f),
+            title = {
+                Text(
+                    text = "Unsaved Changes",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = LocalAppFont.current,
+                    color = colors.text
+                )
+            },
+            text = {
+                Text(
+                    text = "You have unsaved edits in ${fileItem.name}. Do you want to save before exiting edit mode?",
+                    fontSize = 14.sp,
+                    fontFamily = LocalAppFont.current,
+                    color = colors.muted
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showUnsavedDialog = false
+                        saveEditedText(exitEditAfter = true)
+                    },
+                    shape = dynamicRoundShape(18f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.accent,
+                        contentColor = colors.ink
+                    )
+                ) {
+                    Text("Save & Exit", fontWeight = FontWeight.SemiBold, fontFamily = LocalAppFont.current)
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = { showUnsavedDialog = false }
+                    ) {
+                        Text("Cancel", color = colors.muted, fontFamily = LocalAppFont.current)
+                    }
+                    TextButton(
+                        onClick = {
+                            showUnsavedDialog = false
+                            editorValue = TextFieldValue(originalRawText, TextRange(originalRawText.length))
+                            undoStack.clear()
+                            redoStack.clear()
+                            if (openedDirectlyInEdit) {
+                                onClose()
+                            } else {
+                                isEditMode = false
+                            }
+                        }
+                    ) {
+                        Text("Discard", color = MaterialTheme.colorScheme.error, fontFamily = LocalAppFont.current)
+                    }
+                }
+            }
+        )
     }
 
     if (showPasswordPrompt) {
@@ -347,7 +617,7 @@ fun DocumentViewerScreen(
                 }
             },
             containerColor = colors.container,
-            shape = RoundedCornerShape(28.dp),
+            shape = dynamicRoundShape(28f),
             title = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -423,8 +693,8 @@ fun DocumentViewerScreen(
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
+                            ExpressiveWavyCircularProgress(
+                                size = 22.dp,
                                 color = colors.accent,
                                 strokeWidth = 2.dp
                             )
@@ -527,7 +797,15 @@ private fun ExpressiveDocTopBar(
     fileItem: FileItem,
     currentPage: Int,
     pageCount: Int,
-    onBack: () -> Unit
+    isEditable: Boolean = false,
+    isEditMode: Boolean = false,
+    hasUnsavedChanges: Boolean = false,
+    isSaving: Boolean = false,
+    onBack: () -> Unit,
+    onEnterEdit: () -> Unit = {},
+    onPreview: () -> Unit = {},
+    onOpenAppearance: () -> Unit = {},
+    onSave: () -> Unit = {}
 ) {
     val colors = ExpressiveTheme.colors
     val haptics = LocalHaptics.current
@@ -553,21 +831,21 @@ private fun ExpressiveDocTopBar(
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
                 bgColor = colors.card,
                 iconTint = colors.text,
-                description = "Back",
+                description = if (isEditMode) "Exit Edit Mode" else "Back",
                 size = 42.dp,
                 iconSize = 20.dp,
                 lobes = 8
             )
 
-            // File title + page counter
+            // File title + page counter / edit state
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = fileItem.name,
+                    text = if (isEditMode && hasUnsavedChanges) "${fileItem.name} *" else fileItem.name,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                     fontFamily = LocalAppFont.current,
@@ -575,7 +853,16 @@ private fun ExpressiveDocTopBar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (pageCount > 0) {
+                if (isEditMode) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (hasUnsavedChanges) "Editing • Unsaved changes" else "Edit Mode",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Normal,
+                        fontFamily = LocalAppFont.current,
+                        color = if (hasUnsavedChanges) colors.accent else colors.muted
+                    )
+                } else if (pageCount > 0) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = stringResource(R.string.page_of_total, currentPage + 1, pageCount),
@@ -587,60 +874,143 @@ private fun ExpressiveDocTopBar(
                 }
             }
 
-            // Document type icon badge
-            val ext = fileItem.name.substringAfterLast('.', "").lowercase()
-            val docIcon = when (ext) {
-                "pdf" -> Icons.Outlined.PictureAsPdf
-                "docx", "doc" -> Icons.Outlined.Description
-                "md" -> Icons.Outlined.Code
-                "json" -> Icons.Outlined.DataObject
-                else -> Icons.Outlined.TextSnippet
+            if (isEditMode) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CookieIconButton(
+                        onClick = {
+                            haptics.tap()
+                            onPreview()
+                        },
+                        icon = Icons.Outlined.Visibility,
+                        bgColor = colors.card,
+                        iconTint = colors.text,
+                        description = "Preview mode",
+                        size = 38.dp,
+                        iconSize = 19.dp,
+                        lobes = 8
+                    )
+                    CookieIconButton(
+                        onClick = {
+                            haptics.tap()
+                            onOpenAppearance()
+                        },
+                        icon = Icons.Outlined.TextFields,
+                        bgColor = colors.card,
+                        iconTint = colors.text,
+                        description = "Font & appearance",
+                        size = 38.dp,
+                        iconSize = 19.dp,
+                        lobes = 8
+                    )
+                    CookieIconButton(
+                        onClick = {
+                            if (!isSaving) {
+                                haptics.tap()
+                                onSave()
+                            }
+                        },
+                        icon = Icons.Outlined.Save,
+                        bgColor = if (hasUnsavedChanges) colors.accent else colors.card,
+                        iconTint = if (hasUnsavedChanges) colors.ink else colors.text,
+                        description = "Save file",
+                        size = 40.dp,
+                        iconSize = 20.dp,
+                        lobes = 8
+                    )
+                }
+            } else if (isEditable) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CookieIconButton(
+                        onClick = {
+                            haptics.tap()
+                            onOpenAppearance()
+                        },
+                        icon = Icons.Outlined.TextFields,
+                        bgColor = colors.card,
+                        iconTint = colors.text,
+                        description = "Font & size",
+                        size = 40.dp,
+                        iconSize = 20.dp,
+                        lobes = 8
+                    )
+                    CookieIconButton(
+                        onClick = {
+                            haptics.tap()
+                            onEnterEdit()
+                        },
+                        icon = Icons.Outlined.Edit,
+                        bgColor = colors.accent,
+                        iconTint = colors.ink,
+                        description = "Edit text",
+                        size = 42.dp,
+                        iconSize = 20.dp,
+                        lobes = 8
+                    )
+                }
+            } else {
+                // Document type icon badge for non-editable docs (PDF / DOCX)
+                val ext = fileItem.name.substringAfterLast('.', "").lowercase()
+                val docIcon = when (ext) {
+                    "pdf" -> Icons.Outlined.PictureAsPdf
+                    "docx", "doc" -> Icons.Outlined.Description
+                    "md" -> Icons.Outlined.Code
+                    "json" -> Icons.Outlined.DataObject
+                    else -> Icons.Outlined.TextSnippet
+                }
+                CookieIcon(
+                    icon = docIcon,
+                    bgColor = ExpressiveTokens.PastelSky,
+                    iconTint = ExpressiveTokens.OnPastel,
+                    size = 42.dp,
+                    lobes = 8
+                )
             }
-            CookieIcon(
-                icon = docIcon,
-                bgColor = ExpressiveTokens.PastelSky,
-                iconTint = ExpressiveTokens.OnPastel,
-                size = 42.dp,
-                lobes = 8
-            )
         }
 
-        // Slim progress rule showing page position
-        val progress = if (pageCount > 1) {
-            (currentPage.toFloat() / (pageCount - 1).coerceAtLeast(1))
-        } else 1f
+        if (!isEditMode) {
+            // Slim progress rule showing page position
+            val progress = if (pageCount > 1) {
+                (currentPage.toFloat() / (pageCount - 1).coerceAtLeast(1))
+            } else 1f
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .height(3.dp)
-                .clip(RoundedCornerShape(1.5.dp))
-                .background(colors.container)
-        ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(progress)
-                    .fillMaxHeight()
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(3.dp)
                     .clip(RoundedCornerShape(1.5.dp))
-                    .background(colors.accent)
-            )
-        }
+                    .background(colors.container)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(1.5.dp))
+                        .background(colors.accent)
+                )
+            }
 
-        // Warm gradient divider strip — adds depth between header and content
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            colors.glow.copy(alpha = 0.15f),
-                            Color.Transparent
+            // Warm gradient divider strip — adds depth between header and content
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .background(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                colors.glow.copy(alpha = 0.15f),
+                                Color.Transparent
+                            )
                         )
                     )
-                )
-        )
+            )
+        }
     }
 }
 
@@ -798,8 +1168,8 @@ private fun ExpressiveThumbnailItem(
                 )
             } else {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp),
+                    ExpressiveWavyCircularProgress(
+                        size = 18.dp,
                         strokeWidth = 2.dp,
                         color = colors.accent
                     )
@@ -957,10 +1327,10 @@ fun ExpressiveMainPageItem(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                CircularProgressIndicator(
+                ExpressiveWavyCircularProgress(
                     color = colors.accent,
                     strokeWidth = 3.dp,
-                    modifier = Modifier.size(36.dp)
+                    size = 38.dp
                 )
                 Text(
                     text = "Loading page…",
@@ -1095,7 +1465,9 @@ private fun ExpressiveDocBottomSheet(
     onToggleExpand: () -> Unit,
     onAction: (AppAction) -> Unit,
     context: android.content.Context,
-    fullText: String? = null
+    fullText: String? = null,
+    onEditClick: (() -> Unit)? = null,
+    onAppearanceClick: (() -> Unit)? = null
 ) {
     val colors = ExpressiveTheme.colors
     val haptics = LocalHaptics.current
@@ -1232,6 +1604,25 @@ private fun ExpressiveDocBottomSheet(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Edit text
+            if (onEditClick != null) {
+                DocActionCard(
+                    icon = Icons.Outlined.Edit,
+                    label = "Edit",
+                    isHighlight = true,
+                    onClick = onEditClick
+                )
+            }
+
+            // Font & Size
+            if (onAppearanceClick != null) {
+                DocActionCard(
+                    icon = Icons.Outlined.TextFields,
+                    label = "Font",
+                    onClick = onAppearanceClick
+                )
+            }
+
             // Share
             DocActionCard(
                 icon = Icons.Outlined.Share,

@@ -230,8 +230,10 @@ fun FullScreenMusicPlayer(
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp)
             ) {
-                ExpressiveSlider(
+                com.ripple.filemanager.ui.expressive.ExpressiveWavySeekBar(
                     value = if (isDragging) dragProgress else audioPosition.toFloat().coerceIn(0f, (if (totalDuration > 0) totalDuration.toFloat() else 100f)),
+                    valueRange = 0f..(if (totalDuration > 0) totalDuration.toFloat() else 100f),
+                    isPlaying = state.isAudioPlaying && !isDragging,
                     onValueChange = {
                         isDragging = true
                         dragProgress = it
@@ -240,7 +242,6 @@ fun FullScreenMusicPlayer(
                         isDragging = false
                         onAction(AppAction.SeekAudio(dragProgress.toLong()))
                     },
-                    valueRange = 0f..(if (totalDuration > 0) totalDuration.toFloat() else 100f),
                     modifier = Modifier.fillMaxWidth()
                 )
 

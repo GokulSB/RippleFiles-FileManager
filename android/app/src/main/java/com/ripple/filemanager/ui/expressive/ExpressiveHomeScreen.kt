@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -747,8 +748,9 @@ fun ExpressiveStorageCard(
                                     Text(
                                         text = "%.1f".format(freeGb),
                                         fontSize = 32.sp,
-                                        fontWeight = FontWeight.Light,
+                                        fontWeight = FontWeight.SemiBold,
                                         fontFamily = LocalAppFont.current,
+                                        style = TextStyle(fontFeatureSettings = "tnum", letterSpacing = (-0.4).sp),
                                         color = colors.text
                                     )
                                     Box(
@@ -800,20 +802,57 @@ fun ExpressiveStorageCard(
 
                                 Spacer(modifier = Modifier.height(8.dp))
 
-                                // 8dp Progress meter
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(8.dp)
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(colors.insetCard)
-                                ) {
-                                    Box(
+                                val cleaner = if (storage.id == "internal") state.cleanerData else null
+                                if (cleaner != null && cleaner.totalStorageBytes > 0L) {
+                                    val totalBytesF = cleaner.totalStorageBytes.toFloat().coerceAtLeast(1f)
+                                    val segments = listOf(
+                                        cleaner.images.totalSizeBytes to ExpressiveTokens.PastelLilac,
+                                        cleaner.videos.totalSizeBytes to ExpressiveTokens.PastelPeach,
+                                        cleaner.audio.totalSizeBytes to ExpressiveTokens.categoryPastel("audio"),
+                                        cleaner.documents.totalSizeBytes to ExpressiveTokens.PastelSky,
+                                        cleaner.apps.totalSizeBytes to ExpressiveTokens.PastelSage
+                                    ).filter { it.first > 0L }
+                                    val trackedBytes = segments.sumOf { it.first }
+                                    val usedTotalBytes = (cleaner.totalStorageBytes - cleaner.freeStorageBytes).coerceAtLeast(0L)
+                                    val otherBytes = (usedTotalBytes - trackedBytes).coerceAtLeast(0L)
+                                    val allSegments = if (otherBytes > 0L) {
+                                        segments + (otherBytes to colors.accent.copy(alpha = 0.72f))
+                                    } else {
+                                        segments
+                                    }
+                                    val freeWeight = (cleaner.freeStorageBytes / totalBytesF).coerceAtLeast(0.02f)
+
+                                    Row(
                                         modifier = Modifier
-                                            .fillMaxWidth(fraction = (usedPercent / 100f).coerceIn(0.02f, 1f))
-                                            .fillMaxHeight()
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(colors.accent)
+                                            .fillMaxWidth()
+                                            .height(10.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.insetCard),
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        allSegments.forEach { (bytes, segColor) ->
+                                            val frac = (bytes / totalBytesF).coerceAtLeast(0.015f)
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(frac)
+                                                    .fillMaxHeight()
+                                                    .clip(CircleShape)
+                                                    .background(segColor)
+                                            )
+                                        }
+                                        if (freeWeight > 0.01f) {
+                                            Spacer(modifier = Modifier.weight(freeWeight))
+                                        }
+                                    }
+                                } else {
+                                    // M3 Expressive Wavy Storage Progress Meter
+                                    ExpressiveWavyLinearProgress(
+                                        progress = (usedPercent / 100f).coerceIn(0.02f, 1f),
+                                        activeColor = colors.accent,
+                                        trackColor = colors.insetCard,
+                                        strokeWidth = 4.dp,
+                                        waveAmplitude = 2.2.dp,
+                                        wavelength = 20.dp
                                     )
                                 }
                             }
@@ -953,6 +992,7 @@ fun StorageDotsGauge(
             text = "$usedPercent%",
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
+            style = TextStyle(fontFeatureSettings = "tnum"),
             color = ExpressiveTokens.DarkInk
         )
     }
@@ -1073,15 +1113,20 @@ private fun CategoryCookieTile(
         pastel.copy(alpha = tintAlpha).compositeOver(colors.card)
     }
 
+    val interactionSource = remember { MutableInteractionSource() }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .clip(tileShape)
+            .expressivePressMorph(
+                restingRadius = tileRadius,
+                pressedRadius = (tileRadius * 0.55f),
+                pressedScale = 0.95f,
+                interactionSource = interactionSource
+            )
             .background(tileBg)
             .border(1.dp, colors.line.copy(alpha = colors.lineAlpha * 0.4f), tileShape)
-            .pressScale(0.95f)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick
             )
@@ -1161,7 +1206,7 @@ fun ExpressiveRecentFileRow(
             "docs" -> Icons.Outlined.Description
             "apps" -> Icons.Outlined.Apps
             "archives" -> Icons.Outlined.Archive
-            else -> Icons.Outlined.InsertDriveFile
+            else -> Icons.AutoMirrored.Outlined.InsertDriveFile
         }
     }
 

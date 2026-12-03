@@ -4,32 +4,42 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
+import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Deselect
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +58,15 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
 
+private enum class CategorySortOption(val label: String, val shortLabel: String) {
+    DATE_DESC("Date modified (Newest first)", "Newest"),
+    DATE_ASC("Date modified (Oldest first)", "Oldest"),
+    NAME_ASC("Name (A to Z)", "A – Z"),
+    NAME_DESC("Name (Z to A)", "Z – A"),
+    SIZE_DESC("File size (Largest first)", "Largest"),
+    SIZE_ASC("File size (Smallest first)", "Smallest")
+}
+
 @Composable
 fun ExpressiveCategoryDetailScreen(
     categoryKey: String,
@@ -64,27 +83,95 @@ fun ExpressiveCategoryDetailScreen(
     val categoryTitle = remember(categoryKey) { getCategoryTitle(categoryKey) }
 
     val rawFiles = files ?: state.files
-    val sortedFiles = remember(rawFiles) {
-        rawFiles.sortedByDescending { it.lastModified }
+
+    var searchQuery by rememberSaveable(categoryKey) { mutableStateOf("") }
+    var sortOption by rememberSaveable(categoryKey) { mutableStateOf(CategorySortOption.DATE_DESC) }
+    var sizeFilter by rememberSaveable(categoryKey) { mutableStateOf(FileSizeFilter.ALL) }
+    var letterFilter by rememberSaveable(categoryKey) { mutableStateOf(FileLetterFilter.ALL) }
+    var dateFilter by rememberSaveable(categoryKey) { mutableStateOf(FileDateFilter.ALL) }
+    var selectedExtension by rememberSaveable(categoryKey) { mutableStateOf<String?>(null) }
+
+    var showSortSheet by remember { mutableStateOf(false) }
+    var showFilterSheet by remember { mutableStateOf(false) }
+
+    val availableExtensions = remember(rawFiles) {
+        extractAvailableExtensions(rawFiles)
     }
 
-    val totalBytes = remember(sortedFiles) {
-        sortedFiles.sumOf { it.sizeBytes }
+    val activeFilterCount = remember(sizeFilter, letterFilter, dateFilter, selectedExtension) {
+        countActiveFileFilters(
+            sizeFilter = sizeFilter,
+            letterFilter = letterFilter,
+            dateFilter = dateFilter,
+            selectedExtension = selectedExtension
+        )
+    }
+    val hasAnyFilter = searchQuery.isNotBlank() || activeFilterCount > 0
+
+    val filteredAndSortedFiles = remember(
+        rawFiles,
+        searchQuery,
+        sortOption,
+        sizeFilter,
+        letterFilter,
+        dateFilter,
+        selectedExtension
+    ) {
+        val nowMs = System.currentTimeMillis()
+        val queryTrimmed = searchQuery.trim()
+
+        val filtered = rawFiles.filter { file ->
+            val matchesName = queryTrimmed.isEmpty() || file.name.contains(queryTrimmed, ignoreCase = true)
+            matchesName && matchesAdvancedFileFilters(
+                file = file,
+                sizeFilter = sizeFilter,
+                letterFilter = letterFilter,
+                dateFilter = dateFilter,
+                selectedExtension = selectedExtension,
+                nowMs = nowMs
+            )
+        }
+
+        when (sortOption) {
+            CategorySortOption.DATE_DESC -> filtered.sortedByDescending { it.lastModified }
+            CategorySortOption.DATE_ASC -> filtered.sortedBy { it.lastModified }
+            CategorySortOption.NAME_ASC -> filtered.sortedBy { it.name.lowercase(Locale.getDefault()) }
+            CategorySortOption.NAME_DESC -> filtered.sortedByDescending { it.name.lowercase(Locale.getDefault()) }
+            CategorySortOption.SIZE_DESC -> filtered.sortedByDescending { it.sizeBytes }
+            CategorySortOption.SIZE_ASC -> filtered.sortedBy { it.sizeBytes }
+        }
     }
 
-    val subtitle = remember(sortedFiles.size, totalBytes) {
-        if (sortedFiles.isEmpty()) {
-            "0 files"
+    val totalBytes = remember(filteredAndSortedFiles) {
+        filteredAndSortedFiles.sumOf { it.sizeBytes }
+    }
+
+    val subtitle = remember(filteredAndSortedFiles.size, rawFiles.size, totalBytes, hasAnyFilter) {
+        if (filteredAndSortedFiles.isEmpty()) {
+            if (hasAnyFilter && rawFiles.isNotEmpty()) "0 of ${rawFiles.size} files" else "0 files"
         } else {
-            val countStr = if (sortedFiles.size == 1) "1 file" else "${sortedFiles.size} files"
+            val countStr = if (hasAnyFilter && filteredAndSortedFiles.size != rawFiles.size) {
+                "${filteredAndSortedFiles.size} of ${rawFiles.size} files"
+            } else if (filteredAndSortedFiles.size == 1) {
+                "1 file"
+            } else {
+                "${filteredAndSortedFiles.size} files"
+            }
             "$countStr • ${formatSize(totalBytes)}"
         }
     }
 
-    val groupedByDate = remember(sortedFiles) {
+    val groupedFiles = remember(filteredAndSortedFiles, sortOption) {
         val map = linkedMapOf<String, MutableList<FileItem>>()
-        for (file in sortedFiles) {
-            val group = getDateGroupLabel(file.lastModified)
+        for (file in filteredAndSortedFiles) {
+            val group = when (sortOption) {
+                CategorySortOption.DATE_DESC,
+                CategorySortOption.DATE_ASC -> getDateGroupLabel(file.lastModified)
+                CategorySortOption.NAME_ASC,
+                CategorySortOption.NAME_DESC -> getAlphabeticalGroupLabel(file.name)
+                CategorySortOption.SIZE_DESC,
+                CategorySortOption.SIZE_ASC -> getSizeGroupLabel(file.sizeBytes)
+            }
             map.getOrPut(group) { mutableListOf() }.add(file)
         }
         map
@@ -100,13 +187,13 @@ fun ExpressiveCategoryDetailScreen(
                 subtitle = subtitle,
                 onBack = onBack,
                 actions = {
-                    val allSelected = sortedFiles.isNotEmpty() && sortedFiles.all { state.selectedFiles.contains(it.id) }
+                    val allSelected = filteredAndSortedFiles.isNotEmpty() && filteredAndSortedFiles.all { state.selectedFiles.contains(it.id) }
                     CookieIconButton(
                         onClick = {
                             if (allSelected) {
                                 onAction(AppAction.SelectNone)
                             } else {
-                                onAction(AppAction.SelectAll(sortedFiles.map { it.id }))
+                                onAction(AppAction.SelectAll(filteredAndSortedFiles.map { it.id }))
                             }
                         },
                         icon = if (allSelected) Icons.Default.Deselect else Icons.Default.SelectAll,
@@ -137,9 +224,127 @@ fun ExpressiveCategoryDetailScreen(
                 }
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            // Search bar + Sort & Filter controls
+            if (rawFiles.isNotEmpty()) {
+                val searchBarShape = getSearchBarShape(LocalIconShapeType.current, LocalCornerRoundness.current)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .clip(searchBarShape)
+                            .background(colors.insetCard)
+                            .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), searchBarShape)
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = null,
+                            tint = colors.muted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                fontSize = 14.sp,
+                                color = colors.text,
+                                fontFamily = LocalAppFont.current
+                            ),
+                            cursorBrush = SolidColor(colors.accent),
+                            decorationBox = { innerTextField ->
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = "Filter ${categoryTitle.lowercase()} by name...",
+                                        fontSize = 14.sp,
+                                        fontFamily = LocalAppFont.current,
+                                        color = colors.muted.copy(alpha = 0.7f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        )
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear search",
+                                    tint = colors.muted,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
 
-            if (state.isLoading && sortedFiles.isEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ExpressiveChip(
+                            label = sortOption.shortLabel,
+                            selected = sortOption != CategorySortOption.DATE_DESC,
+                            icon = androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Sort,
+                            iconSize = 17.dp,
+                            onClick = { showSortSheet = true }
+                        )
+
+                        ExpressiveChip(
+                            label = if (activeFilterCount > 0) "Filter ($activeFilterCount)" else "Filter",
+                            selected = activeFilterCount > 0,
+                            icon = Icons.Outlined.FilterList,
+                            iconSize = 17.dp,
+                            onClick = { showFilterSheet = true }
+                        )
+
+                        ShowHiddenFilesButton(
+                            showHidden = state.showHiddenFiles,
+                            onToggle = { onAction(AppAction.SetShowHiddenFiles(!state.showHiddenFiles)) },
+                            size = 36.dp
+                        )
+
+                        ActiveFileFilterChipsContent(
+                            sizeFilter = sizeFilter,
+                            letterFilter = letterFilter,
+                            dateFilter = dateFilter,
+                            selectedExtension = selectedExtension,
+                            onClearSize = { sizeFilter = FileSizeFilter.ALL },
+                            onClearLetter = { letterFilter = FileLetterFilter.ALL },
+                            onClearDate = { dateFilter = FileDateFilter.ALL },
+                            onClearExtension = { selectedExtension = null },
+                            onClearAll = if (hasAnyFilter) {
+                                {
+                                    searchQuery = ""
+                                    sizeFilter = FileSizeFilter.ALL
+                                    letterFilter = FileLetterFilter.ALL
+                                    dateFilter = FileDateFilter.ALL
+                                    selectedExtension = null
+                                }
+                            } else null
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            if (state.isLoading && filteredAndSortedFiles.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -148,7 +353,7 @@ fun ExpressiveCategoryDetailScreen(
                 ) {
                     CircularProgressIndicator(color = colors.accent)
                 }
-            } else if (sortedFiles.isEmpty()) {
+            } else if (filteredAndSortedFiles.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -156,20 +361,38 @@ fun ExpressiveCategoryDetailScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     SectionContainer(modifier = Modifier.fillMaxWidth()) {
-                        Box(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 48.dp, horizontal = 16.dp),
-                            contentAlignment = Alignment.Center
+                                .padding(vertical = 42.dp, horizontal = 16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
-                                text = getEmptyMessage(categoryKey),
+                                text = if (hasAnyFilter && rawFiles.isNotEmpty()) {
+                                    "No files match the active filters"
+                                } else {
+                                    getEmptyMessage(categoryKey)
+                                },
                                 fontSize = 16.sp,
                                 fontFamily = LocalAppFont.current,
                                 fontWeight = FontWeight.Normal,
                                 color = colors.muted,
                                 textAlign = TextAlign.Center
                             )
+                            if (hasAnyFilter && rawFiles.isNotEmpty()) {
+                                ExpressiveChip(
+                                    label = "Reset filters",
+                                    selected = true,
+                                    onClick = {
+                                        searchQuery = ""
+                                        sizeFilter = FileSizeFilter.ALL
+                                        letterFilter = FileLetterFilter.ALL
+                                        dateFilter = FileDateFilter.ALL
+                                        selectedExtension = null
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -181,10 +404,10 @@ fun ExpressiveCategoryDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     contentPadding = PaddingValues(top = 4.dp, bottom = 120.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
                 ) {
-                    groupedByDate.forEach { (dateLabel, filesInGroup) ->
-                        item(key = "header_$dateLabel") {
+                    groupedFiles.forEach { (groupLabel, filesInGroup) ->
+                        item(key = "header_$groupLabel") {
                             Text(
-                                text = dateLabel,
+                                text = groupLabel,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Medium,
                                 fontFamily = LocalAppFont.current,
@@ -192,7 +415,7 @@ fun ExpressiveCategoryDetailScreen(
                                 modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
                             )
                         }
-                        item(key = "section_$dateLabel") {
+                        item(key = "section_$groupLabel") {
                             SectionContainer {
                                 val reduced = ExpressiveMotion.isReducedMotion()
                                 androidx.compose.animation.AnimatedContent(
@@ -255,9 +478,108 @@ fun ExpressiveCategoryDetailScreen(
             }
         }
     }
+
+    if (showSortSheet) {
+        CategorySortBottomSheet(
+            currentSort = sortOption,
+            onDismiss = { showSortSheet = false },
+            onSelectSort = {
+                sortOption = it
+                showSortSheet = false
+            }
+        )
+    }
+
+    if (showFilterSheet) {
+        ExpressiveFileFilterBottomSheet(
+            sizeFilter = sizeFilter,
+            letterFilter = letterFilter,
+            dateFilter = dateFilter,
+            selectedExtension = selectedExtension,
+            availableExtensions = availableExtensions,
+            onSizeChange = { sizeFilter = it },
+            onLetterChange = { letterFilter = it },
+            onDateChange = { dateFilter = it },
+            onExtensionChange = { selectedExtension = it },
+            onResetAll = {
+                sizeFilter = FileSizeFilter.ALL
+                letterFilter = FileLetterFilter.ALL
+                dateFilter = FileDateFilter.ALL
+                selectedExtension = null
+            },
+            onDismiss = { showFilterSheet = false }
+        )
+    }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategorySortBottomSheet(
+    currentSort: CategorySortOption,
+    onDismiss: () -> Unit,
+    onSelectSort: (CategorySortOption) -> Unit
+) {
+    val colors = ExpressiveTheme.colors
+    val roundness = LocalCornerRoundness.current
+    val sheetRadius = (26f * (roundness * 2f).coerceIn(0f, 1.5f)).dp
+    val rowShape = dynamicRoundShape(12f, 18f)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        dragHandle = null,
+        containerColor = colors.container,
+        shape = RoundedCornerShape(topStart = sheetRadius, topEnd = sheetRadius)
+    ) {
+        ExpressiveSheetContent(title = "Sort by") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                CategorySortOption.values().forEach { option ->
+                    val isSelected = option == currentSort
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(rowShape)
+                            .background(if (isSelected) colors.card else Color.Transparent)
+                            .clickable { onSelectSort(option) }
+                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = option.label,
+                            fontSize = 15.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            fontFamily = LocalAppFont.current,
+                            color = colors.text,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (isSelected) {
+                            Icon(Icons.Outlined.Check, contentDescription = null, tint = colors.accent)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun getAlphabeticalGroupLabel(name: String): String {
+    val ch = name.firstOrNull()?.uppercaseChar() ?: return "#"
+    return if (ch in 'A'..'Z') ch.toString() else "0–9 / Symbols"
+}
+
+private fun getSizeGroupLabel(bytes: Long): String {
+    return when {
+        bytes >= 100L * 1024L * 1024L -> "> 100 MB"
+        bytes >= 10L * 1024L * 1024L -> "10 MB – 100 MB"
+        bytes >= 1024L * 1024L -> "1 MB – 10 MB"
+        bytes >= 100L * 1024L -> "100 KB – 1 MB"
+        else -> "< 100 KB"
+    }
+}
+
 @Composable
 private fun CategoryFileRow(
     file: FileItem,
@@ -266,84 +588,15 @@ private fun CategoryFileRow(
     onClick: () -> Unit,
     onMenuClick: () -> Unit
 ) {
-    val colors = ExpressiveTheme.colors
-    val ext = file.name.substringAfterLast('.', "").lowercase(Locale.getDefault())
-    val pastel = if (file.type == "folder") {
-        getFolderAccent(file.name)
-    } else {
-        ExpressiveTokens.categoryPastel(fileTypeCategory(file.name))
-    }
-
-    val roundness = LocalCornerRoundness.current
-    val rowShape = RoundedCornerShape((26f * (roundness * 2).coerceIn(0f, 2f)).dp)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .alpha(if (file.isHidden) 0.55f else 1f)
-            .clip(rowShape)
-            .background(if (isSelected) colors.accent.copy(alpha = 0.25f) else colors.card)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onSelect
-            )
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier.clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onSelect
-            )
-        ) {
-            ExpressiveFileThumbnail(
-                file = file,
-                isSelected = isSelected,
-                size = 48.dp,
-                lobes = cookieLobesForName(file.name)
-            )
-        }
-
-        Spacer(modifier = Modifier.width(14.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = file.name,
-                fontFamily = LocalAppFont.current,
-                fontSize = 14.sp,
-                lineHeight = 18.sp,
-                fontWeight = FontWeight.Medium,
-                color = colors.text,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
-            val meta = if (file.type == "folder") {
-                rememberFolderMeta(file)
-            } else {
-                formatFileMeta(file)
-            }
-            if (meta.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = meta,
-                    fontFamily = LocalAppFont.current,
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
-                    color = colors.muted,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-
-        IconButton(onClick = onMenuClick) {
-            Icon(Icons.Default.MoreVert, contentDescription = "Menu", tint = colors.muted, modifier = Modifier.size(18.dp))
-        }
-    }
+    ExpressiveTwoHalfListRow(
+        file = file,
+        isSelected = isSelected,
+        onSelect = onSelect,
+        onClick = onClick,
+        onMenuClick = onMenuClick
+    )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CategoryGridCard(
     file: FileItem,
@@ -354,205 +607,15 @@ private fun CategoryGridCard(
     onMenuClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = ExpressiveTheme.colors
-    val roundness = LocalCornerRoundness.current
-    val baseRadius = when {
-        columns >= 4 -> 16f
-        columns == 3 -> 22f
-        else -> 26f
-    }
-    val cardShape = RoundedCornerShape((baseRadius * (roundness * 2).coerceIn(0f, 2f)).dp)
-    val ext = file.name.substringAfterLast('.', "").lowercase(Locale.getDefault())
-
-    val hasPreview = remember(file.name, file.path, file.thumbnailLink) {
-        hasThumbnail(file)
-    }
-
-    val pastel = remember(file.name, file.type) {
-        if (file.type == "folder") getFolderAccent(file.name)
-        else ExpressiveTokens.categoryPastel(fileCategoryForName(file.name))
-    }
-
-    Card(
-        shape = cardShape,
-        colors = CardDefaults.cardColors(containerColor = colors.card),
-        border = if (isSelected) BorderStroke(2.dp, colors.accent) else null,
+    ExpressiveTwoHalfGridCard(
+        file = file,
+        isSelected = isSelected,
+        onSelect = onSelect,
+        onClick = onClick,
+        onMenuClick = onMenuClick,
+        columns = columns,
         modifier = modifier
-            .fillMaxWidth()
-            .alpha(if (file.isHidden) 0.55f else 1f)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onSelect
-            )
-    ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            // 4:3 or 1:1 aspect ratio thumbnail box
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(if (columns >= 4) 1f else 4f / 3f)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colors.insetCard)
-            ) {
-                if (hasPreview) {
-                    var loadFailed by remember(file.path, file.thumbnailLink) { mutableStateOf(false) }
-                    val isVideo = file.type == "video" || ext in setOf("mp4", "mkv", "mov", "webm", "avi", "3gp", "ts", "m4v")
-                    if (!loadFailed) {
-                        val context = LocalContext.current
-                        val model = remember(file.path, file.thumbnailLink) {
-                            when {
-                                file.thumbnailLink != null -> file.thumbnailLink
-                                file.path.isNotEmpty() -> File(file.path)
-                                else -> null
-                            }
-                        }
-                        if (model != null) {
-                            val request = remember(model) {
-                                ImageRequest.Builder(context)
-                                    .data(model)
-                                    .apply {
-                                        if (isVideo) {
-                                            videoFrameMillis(1000L)
-                                        }
-                                    }
-                                    .listener(
-                                        onError = { _, _ -> loadFailed = true }
-                                    )
-                                    .build()
-                            }
-                            AsyncImage(
-                                model = request,
-                                contentDescription = file.name,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            if (isVideo) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.Center)
-                                        .size(38.dp)
-                                        .background(Color.Black.copy(alpha = 0.55f), CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.PlayArrow,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            }
-                        } else {
-                            loadFailed = true
-                        }
-                    } else {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CookieIcon(
-                                icon = fileIconForFile(file.type, ext),
-                                bgColor = pastel,
-                                iconTint = ExpressiveTokens.OnPastel,
-                                size = if (columns >= 4) 34.dp else 44.dp,
-                                lobes = cookieLobesForName(file.name)
-                            )
-                        }
-                    }
-                } else {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CookieIcon(
-                            icon = fileIconForFile(file.type, ext),
-                            bgColor = pastel,
-                            iconTint = ExpressiveTokens.OnPastel,
-                            size = if (columns >= 4) 34.dp else 44.dp,
-                            lobes = cookieLobesForName(file.name)
-                        )
-                    }
-                }
-
-                // 3-dot options button
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(4.dp)
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.35f))
-                        .clickable(onClick = onMenuClick),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = "Options",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-
-                // Selection check-cookie overlay
-                val reduced = ExpressiveMotion.isReducedMotion()
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = isSelected,
-                    enter = androidx.compose.animation.scaleIn(
-                        initialScale = 0f,
-                        animationSpec = if (reduced) androidx.compose.animation.core.snap() else ExpressiveMotion.SpringSpec
-                    ) + androidx.compose.animation.fadeIn(ExpressiveMotion.FastTween),
-                    exit = androidx.compose.animation.scaleOut(
-                        targetScale = 0f,
-                        animationSpec = if (reduced) androidx.compose.animation.core.snap() else ExpressiveMotion.FastTween
-                    ) + androidx.compose.animation.fadeOut(ExpressiveMotion.FadeTween),
-                    modifier = Modifier.align(Alignment.TopStart)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .padding(6.dp)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = onSelect
-                            )
-                    ) {
-                        CookieIcon(
-                            icon = Icons.Outlined.Check,
-                            bgColor = colors.accent,
-                            iconTint = colors.ink,
-                            size = 28.dp,
-                            lobes = 8
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // File name (15-16sp medium, tight to content)
-            Text(
-                text = file.name,
-                fontFamily = LocalAppFont.current,
-                fontSize = if (columns >= 4) 12.sp else if (columns == 3) 14.sp else 15.sp,
-                lineHeight = if (columns >= 4) 14.sp else if (columns == 3) 17.sp else 18.sp,
-                fontWeight = FontWeight.Medium,
-                color = colors.text,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            val meta = if (file.type == "folder") {
-                rememberFolderMeta(file)
-            } else {
-                formatFileMeta(file)
-            }
-            Text(
-                text = meta,
-                fontFamily = LocalAppFont.current,
-                fontSize = if (columns >= 4) 10.sp else 12.sp,
-                lineHeight = if (columns >= 4) 13.sp else 15.sp,
-                color = colors.muted,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
+    )
 }
 
 private fun getCategoryTitle(categoryKey: String): String {

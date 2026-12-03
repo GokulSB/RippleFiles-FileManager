@@ -46,6 +46,8 @@ import com.ripple.filemanager.ui.expressive.CookieIcon
 import com.ripple.filemanager.ui.expressive.ExpressiveSlider
 import com.ripple.filemanager.ui.expressive.ExpressiveTheme
 import com.ripple.filemanager.ui.expressive.ExpressiveTokens
+import com.ripple.filemanager.ui.expressive.ExpressiveWavyLinearProgress
+import com.ripple.filemanager.ui.expressive.ExpressiveWavySeekBar
 import com.ripple.filemanager.ui.expressive.pressScale
 import com.ripple.filemanager.ui.theme.LocalAppFont
 import java.util.Locale
@@ -315,21 +317,18 @@ fun MiniMusicPlayer(
             }
         }
 
-        // Integrated Slim Progress Line (visible in collapsed state)
+        // Integrated Wavy Progress Line (visible in collapsed state)
         if (!isExpanded) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.5.dp)
-                    .background(colors.line.copy(alpha = 0.12f))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(animatedProgress)
-                        .fillMaxHeight()
-                        .background(colors.accent)
-                )
-            }
+            ExpressiveWavyLinearProgress(
+                progress = animatedProgress,
+                activeColor = colors.accent,
+                trackColor = colors.line.copy(alpha = 0.14f),
+                strokeWidth = 2.6.dp,
+                waveAmplitude = if (state.isAudioPlaying) 1.5.dp else 0.dp,
+                wavelength = 18.dp,
+                animateWave = state.isAudioPlaying,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
+            )
         }
 
         // Expanded Action Sheet Content
@@ -344,12 +343,14 @@ fun MiniMusicPlayer(
                     modifier = Modifier.padding(bottom = 10.dp)
                 )
 
-                // Interactive Scrubber Slider
+                // Interactive Wavy Scrubber
                 var isSeeking by remember { mutableStateOf(false) }
                 var seekPos by remember { mutableStateOf(0f) }
 
-                ExpressiveSlider(
+                ExpressiveWavySeekBar(
                     value = if (isSeeking) seekPos else audioPosition.toFloat(),
+                    valueRange = 0f..(state.audioDuration.takeIf { it > 0 }?.toFloat() ?: 100f),
+                    isPlaying = state.isAudioPlaying && !isSeeking,
                     onValueChange = {
                         isSeeking = true
                         seekPos = it
@@ -358,7 +359,6 @@ fun MiniMusicPlayer(
                         isSeeking = false
                         onAction(AppAction.SeekAudio(seekPos.toLong()))
                     },
-                    valueRange = 0f..(state.audioDuration.takeIf { it > 0 }?.toFloat() ?: 100f),
                     modifier = Modifier.fillMaxWidth()
                 )
 

@@ -8,8 +8,10 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.Dp
@@ -29,18 +31,53 @@ import androidx.compose.ui.unit.dp
 object ExpressiveMotion {
 
     /**
-     * Shared spring spec for anything that settles into place.
-     * Medium bouncy damping with medium stiffness provides a lively yet purposeful tactile feel.
+     * Spatial springs (Material 3 Expressive): allow controlled bounce for movement, bounds, and shape morphs.
      */
-    val SpringSpec: SpringSpec<Float> = spring(
+    val SpatialFast: SpringSpec<Float> = spring(
+        dampingRatio = 0.65f,
+        stiffness = 1400f
+    )
+
+    val SpatialDefault: SpringSpec<Float> = spring(
         dampingRatio = Spring.DampingRatioMediumBouncy,
         stiffness = Spring.StiffnessMedium
     )
+
+    val SpatialSlow: SpringSpec<Float> = spring(
+        dampingRatio = 0.72f,
+        stiffness = 300f
+    )
+
+    /**
+     * Effects springs (Material 3 Expressive): critically damped (zero overshoot) for color, alpha, and elevation.
+     */
+    val EffectsFast: SpringSpec<Float> = spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = 3800f
+    )
+
+    val EffectsDefault: SpringSpec<Float> = spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = 1600f
+    )
+
+    val EffectsColorSpec: SpringSpec<Color> = spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = 1600f
+    )
+
+    /**
+     * Shared spring spec for anything that settles into place.
+     * Medium bouncy damping with medium stiffness provides a lively yet purposeful tactile feel.
+     */
+    val SpringSpec: SpringSpec<Float> = SpatialDefault
 
     val DpSpringSpec: SpringSpec<Dp> = spring(
         dampingRatio = Spring.DampingRatioMediumBouncy,
         stiffness = Spring.StiffnessMedium
     )
+
+    val DpSpatialSpec: SpringSpec<Dp> = DpSpringSpec
 
     val IntOffsetSpringSpec: SpringSpec<IntOffset> = spring(
         dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -157,3 +194,37 @@ fun Modifier.pressScale(
         scaleY = scale
     }
 }
+
+/**
+ * Material 3 Expressive press modifier that springs both scale and corner radius
+ * from [restingRadius] to [pressedRadius] for tactile interactive morphing.
+ */
+fun Modifier.expressivePressMorph(
+    restingRadius: Dp,
+    pressedRadius: Dp = (restingRadius * 0.55f),
+    pressedScale: Float = 0.96f,
+    interactionSource: MutableInteractionSource
+): Modifier = composed {
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val reduced = ExpressiveMotion.isReducedMotion()
+
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && !reduced) pressedScale else 1f,
+        animationSpec = if (reduced) snap() else ExpressiveMotion.SpatialFast,
+        label = "expressive_press_scale"
+    )
+    val radius by animateDpAsState(
+        targetValue = if (isPressed && !reduced) pressedRadius else restingRadius,
+        animationSpec = if (reduced) snap() else DpSpringSpec,
+        label = "expressive_press_radius"
+    )
+
+    this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .clip(RoundedCornerShape(radius))
+}
+
+private val DpSpringSpec: SpringSpec<Dp> = ExpressiveMotion.DpSpringSpec

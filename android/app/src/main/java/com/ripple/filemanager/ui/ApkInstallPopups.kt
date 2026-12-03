@@ -16,6 +16,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,6 +28,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ripple.filemanager.ui.expressive.ExpressiveTheme
+import com.ripple.filemanager.ui.expressive.dynamicRoundShape
 import com.ripple.filemanager.ui.theme.SkylineColors
 import com.ripple.filemanager.ui.theme.SiftTheme
 
@@ -94,10 +100,15 @@ fun SingleApkInstallPopup(
     onDowngradeInstall: () -> Unit,
     onSilentInstall: () -> Unit,
     onFooterClick: () -> Unit = {},
-    modifier: Modifier = Modifier
-,
-    cornerRoundness: Float
+    modifier: Modifier = Modifier,
+    cornerRoundness: Float,
+    packageName: String = "",
+    sdkSummary: String = "",
+    permissions: List<String> = emptyList()
 ) {
+    val colors = ExpressiveTheme.colors
+    var showPermissions by remember { mutableStateOf(false) }
+
     val showFooter = (!modes.silent.enabled && modes.silent.lockReason == LockReason.REQUIRES_SHIZUKU) ||
                      (modes.downgrade.visible && !modes.downgrade.enabled)
 
@@ -109,23 +120,94 @@ fun SingleApkInstallPopup(
         ""
     }
 
-    val shape = com.ripple.filemanager.ui.getDynamicCornerShape(16f, cornerRoundness)
+    val shape = dynamicRoundShape(20f)
 
     Column(
         modifier = modifier
-            .width(280.dp)
-            .background(MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp), shape)
-            .border(1.dp, SkylineColors.Border, shape)
+            .width(296.dp)
+            .background(colors.container, shape)
+            .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), shape)
             .clip(shape)
     ) {
-        Text(
-            text = "$appName · $versionText",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 8.dp)
-        )
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(
+                text = appName,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.text,
+                maxLines = 1
+            )
+            Text(
+                text = versionText,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.muted,
+                maxLines = 1
+            )
+            if (packageName.isNotEmpty() || sdkSummary.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = listOfNotNull(
+                        packageName.takeIf { it.isNotEmpty() },
+                        sdkSummary.takeIf { it.isNotEmpty() }
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.muted.copy(alpha = 0.85f),
+                    maxLines = 2
+                )
+            }
+            if (permissions.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .clip(dynamicRoundShape(10f))
+                        .background(colors.card)
+                        .clickable { showPermissions = !showPermissions }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Security,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = "${permissions.size} permissions ${if (showPermissions) "▲" else "▼"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.accent
+                    )
+                }
+                if (showPermissions) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(dynamicRoundShape(12f))
+                            .background(colors.card)
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        permissions.take(8).forEach { perm ->
+                            Text(
+                                text = perm.substringAfterLast('.'),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.muted,
+                                maxLines = 1
+                            )
+                        }
+                        if (permissions.size > 8) {
+                            Text(
+                                text = "+${permissions.size - 8} more permissions",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.muted.copy(alpha = 0.7f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
-        HorizontalDivider(color = SkylineColors.Border, thickness = 1.dp)
+        HorizontalDivider(color = colors.line.copy(alpha = colors.lineAlpha), thickness = 1.dp)
 
         InstallRow(cornerRoundness = cornerRoundness,
             icon = Icons.Default.ArrowDownward,

@@ -169,7 +169,7 @@ fun TrashScreen(
                         .padding(vertical = 32.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(color = colors.accent)
+                    ExpressiveWavyCircularProgress(color = colors.accent)
                 }
             } else if (state.trashFiles.isEmpty()) {
                 SectionContainer(modifier = Modifier.fillMaxWidth().wrapContentHeight()) {
@@ -313,8 +313,8 @@ fun TrashScreen(
         AlertDialog(
             onDismissRequest = { showSettings = false },
             containerColor = colors.container,
-            shape = RoundedCornerShape(26.dp),
-            title = { Text("Bin settings", color = colors.text) },
+            shape = dynamicRoundShape(26f),
+            title = { Text("Bin settings", color = colors.text, fontWeight = FontWeight.SemiBold, fontFamily = LocalAppFont.current) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Row(
@@ -322,7 +322,7 @@ fun TrashScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Enable recycle bin", color = colors.text)
+                        Text("Enable recycle bin", color = colors.text, fontFamily = LocalAppFont.current)
                         ExpressiveSwitch(checked = isEnabled, onCheckedChange = { isEnabled = it })
                     }
                     if (isEnabled) {
@@ -332,7 +332,7 @@ fun TrashScreen(
                             label = { Text("Days to keep files") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = dynamicRoundShape(16f),
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -345,14 +345,15 @@ fun TrashScreen(
                         val valueInt = retentionValue.toIntOrNull() ?: 7
                         onAction(AppAction.SetRecycleBinSettings(isEnabled, valueInt, retentionUnit))
                     },
+                    shape = dynamicRoundShape(18f),
                     colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.ink)
                 ) {
-                    Text("Save")
+                    Text("Save", fontWeight = FontWeight.SemiBold, fontFamily = LocalAppFont.current)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showSettings = false }) {
-                    Text("Cancel", color = colors.muted)
+                TextButton(onClick = { showSettings = false }, shape = dynamicRoundShape(16f)) {
+                    Text("Cancel", color = colors.muted, fontFamily = LocalAppFont.current)
                 }
             }
         )

@@ -124,6 +124,7 @@ fun ExpressiveFileThumbnail(
                 if (!loadFailed) {
                     val context = LocalContext.current
                     val isVideo = file.type == "video" || ext in setOf("mp4", "mkv", "mov", "webm", "avi", "3gp", "ts", "m4v")
+                    val isApk = ext in setOf("apk", "xapk", "apks")
                     val model = remember(file.path, file.thumbnailLink) {
                         when {
                             file.thumbnailLink != null -> file.thumbnailLink
@@ -148,7 +149,7 @@ fun ExpressiveFileThumbnail(
                         AsyncImage(
                             model = request,
                             contentDescription = file.name,
-                            contentScale = ContentScale.Crop,
+                            contentScale = if (isApk) ContentScale.Fit else ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
                         if (isVideo) {

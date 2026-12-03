@@ -49,23 +49,23 @@ val SkylineTypography = Typography(
     labelSmall    = TextStyle(fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.Medium, fontSize = 10.sp, letterSpacing = 1.5.sp)
 )
 
-/** Expressive typography: Outfit display, Outfit body, Outfit labels */
+/** Expressive typography: Emphasized display hierarchy, crisp body text, and tabular numeric labels */
 val ExpressiveTypography = Typography(
-    displayLarge  = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.ExtraLight, fontSize = 57.sp),
-    displayMedium = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.ExtraLight, fontSize = 45.sp),
-    displaySmall  = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.Light, fontSize = 36.sp),
-    headlineLarge = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.Light, fontSize = 32.sp),
-    headlineMedium= TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.Normal, fontSize = 28.sp),
-    headlineSmall = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.Normal, fontSize = 24.sp),
+    displayLarge  = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 57.sp, letterSpacing = (-0.5).sp),
+    displayMedium = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.Medium, fontSize = 45.sp, letterSpacing = (-0.3).sp),
+    displaySmall  = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.Medium, fontSize = 36.sp, letterSpacing = (-0.2).sp),
+    headlineLarge = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 32.sp, letterSpacing = (-0.2).sp),
+    headlineMedium= TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.Medium, fontSize = 28.sp),
+    headlineSmall = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.Medium, fontSize = 24.sp),
     titleLarge    = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 22.sp),
     titleMedium   = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
     titleSmall    = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp),
     bodyLarge     = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp),
     bodyMedium    = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.Normal, fontSize = 14.sp),
     bodySmall     = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.Normal, fontSize = 12.sp),
-    labelLarge    = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
-    labelMedium   = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
-    labelSmall    = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 10.sp)
+    labelLarge    = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, fontFeatureSettings = "tnum"),
+    labelMedium   = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, fontFeatureSettings = "tnum"),
+    labelSmall    = TextStyle(fontFamily = OutfitFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, fontFeatureSettings = "tnum")
 )
 
 val LocalAppFont = androidx.compose.runtime.compositionLocalOf<FontFamily> { OutfitFontFamily }

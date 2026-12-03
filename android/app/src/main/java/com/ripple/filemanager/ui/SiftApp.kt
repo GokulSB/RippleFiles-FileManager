@@ -191,6 +191,8 @@ fun SiftApp(
         subTextScale = state.subTextScale,
         invertText = state.invertText,
         cornerRoundness = state.cornerRoundness,
+        gridCardScale = state.gridCardScale,
+        folderContainerStyle = state.folderContainerStyle,
         iconShape = state.activeIconShape
     ) {
         val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -536,7 +538,8 @@ fun SiftApp(
 
 
             if (state.showBatchRenameDialog) {
-                val selectedFilesList = state.files.filter { state.selectedFiles.contains(it.id) }.sortedBy { it.name }.map { it.name }
+                val selectedItems = state.files.filter { state.selectedFiles.contains(it.id) }.sortedBy { it.name }
+                val selectedFilesList = selectedItems.map { it.name }
                 val firstFile = state.files.find { it.id == state.selectedFiles.firstOrNull() }
                 val initialName = firstFile?.name?.substringBeforeLast(".") ?: ""
                 val initialExt = if (firstFile?.name?.contains(".") == true) firstFile.name.substringAfterLast(".") else ""
@@ -548,6 +551,10 @@ fun SiftApp(
                     onDismiss = { onAction(AppAction.SetShowBatchRenameDialog(false)) },
                     onRename = { base, ext, pad, start, isPrefix, style ->
                         onAction(AppAction.BatchRenameFiles(base, ext, pad, start, isPrefix, style))
+                    },
+                    onRenameMapped = { newNames ->
+                        val pairs = selectedItems.zip(newNames).map { (item, newName) -> item.path to newName }
+                        onAction(AppAction.BatchRenameMapped(pairs))
                     }
                 )
             }
@@ -1749,6 +1756,7 @@ fun MainContent(
     }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showMoveToPicker by remember { mutableStateOf(false) }
     var extractTargetFile by remember { mutableStateOf<FileItem?>(null) }
     var viewingArchive by remember { mutableStateOf<FileItem?>(null) }
     var showArchiveOptionsFor by remember { mutableStateOf<FileItem?>(null) }
@@ -2421,7 +2429,7 @@ fun MainContent(
                 }
             }
         } 
-        val isSheetMode = state.isSelectionMode || state.clipboardPaths.isNotEmpty()
+        val isSheetMode = !state.isSelectionMode && state.clipboardPaths.isNotEmpty()
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -2526,7 +2534,9 @@ fun MainContent(
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                             if (singleApk.path.startsWith("/")) {
                                 val pm = context.packageManager
-                                val pi = pm.getPackageArchiveInfo(singleApk.path, android.content.pm.PackageManager.GET_ACTIVITIES)
+                                @Suppress("DEPRECATION")
+                                val flags = android.content.pm.PackageManager.GET_ACTIVITIES or android.content.pm.PackageManager.GET_PERMISSIONS
+                                val pi = pm.getPackageArchiveInfo(singleApk.path, flags)
                                 if (pi != null) {
                                     pi.applicationInfo?.sourceDir = singleApk.path
                                     pi.applicationInfo?.publicSourceDir = singleApk.path
@@ -2544,7 +2554,9 @@ fun MainContent(
                     
                     if (!hasLoaded) {
                         Box(modifier = Modifier.padding(bottom = 8.dp).size(56.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = com.ripple.filemanager.ui.theme.SkylineColors.Amber)
+                            com.ripple.filemanager.ui.expressive.ExpressiveWavyCircularProgress(
+                                color = com.ripple.filemanager.ui.expressive.ExpressiveTheme.colors.accent
+                            )
                         }
                     } else {
                         val pm = context.packageManager
@@ -2561,6 +2573,12 @@ fun MainContent(
                             "Unknown Version"
                         }
                         
+                        val sdkSummaryText = apkInfo?.applicationInfo?.let { app ->
+                            val minSdk = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) app.minSdkVersion else 21
+                            "API $minSdk → ${app.targetSdkVersion}"
+                        } ?: ""
+                        val permList = apkInfo?.requestedPermissions?.toList() ?: emptyList()
+
                         com.ripple.filemanager.ui.SingleApkInstallPopup(
                             appName = appLabel,
                             versionText = vText,
@@ -2578,7 +2596,10 @@ fun MainContent(
                                 onAction(com.ripple.filemanager.AppAction.SilentInstallApk(singleApk.path, downgrade = false))
                             },
                             modifier = Modifier.padding(bottom = 8.dp, end = 16.dp),
-                            cornerRoundness = state.cornerRoundness
+                            cornerRoundness = state.cornerRoundness,
+                            packageName = apkInfo?.packageName ?: "",
+                            sdkSummary = sdkSummaryText,
+                            permissions = permList
                         )
                     }
                 }
@@ -2599,7 +2620,9 @@ fun MainContent(
                     val parsed = parsedBatchApks
                     if (parsed == null) {
                         Box(modifier = Modifier.padding(bottom = 8.dp, end = 16.dp).size(56.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = com.ripple.filemanager.ui.theme.SkylineColors.Amber)
+                            com.ripple.filemanager.ui.expressive.ExpressiveWavyCircularProgress(
+                                color = com.ripple.filemanager.ui.expressive.ExpressiveTheme.colors.accent
+                            )
                         }
                     } else {
                         val normalCount = parsed.count { !it.isDowngrade }
@@ -2735,7 +2758,7 @@ fun MainContent(
                         state.files.filter { it.id in state.selectedFiles }
                     }
                     val isAllSelectedHidden = selectedFileItems.isNotEmpty() && selectedFileItems.all { it.name.startsWith(".") }
-                    val isBottomSheet = state.isSelectionMode || state.clipboardPaths.isNotEmpty()
+                    val isBottomSheet = !state.isSelectionMode && state.clipboardPaths.isNotEmpty()
                     val pillModifier = if (isBottomSheet) {
                         Modifier.fillMaxWidth()
                     } else {
@@ -2801,6 +2824,10 @@ fun MainContent(
                                 onCut = {
                                     haptics.tap()
                                     onAction(AppAction.SetClipboard("cut"))
+                                },
+                                onMoveTo = {
+                                    haptics.tap()
+                                    showMoveToPicker = true
                                 },
                                 onPaste = if (state.clipboardPaths.isNotEmpty()) {
                                     {
@@ -2909,7 +2936,7 @@ fun MainContent(
                                 },
                                 onFabClick = {
                                     haptics.tap()
-                                    pillNavExpanded = true
+                                    pillNavExpanded = !pillNavExpanded
                                 },
                                 onFabLongClick = {
                                     haptics.fab()
@@ -2928,6 +2955,10 @@ fun MainContent(
                                     }
                                 },
                                 onMove = { onAction(AppAction.SetClipboard("cut")) },
+                                onMoveTo = {
+                                    haptics.tap()
+                                    showMoveToPicker = true
+                                },
                                 onShare = {
                                     haptics.tap()
                                     val uris = state.selectedFiles.mapNotNull { id ->
@@ -3011,73 +3042,99 @@ fun MainContent(
 
                 if (showCreateFolderDialog) {
                     var folderName by remember { mutableStateOf("") }
+                    val colors = com.ripple.filemanager.ui.expressive.ExpressiveTheme.colors
+                    val dialogShape = com.ripple.filemanager.ui.expressive.dynamicRoundShape(28f)
                     com.ripple.filemanager.ui.GradientAlertDialog(
                         onDismissRequest = { showCreateFolderDialog = false },
-                        title = { MonoLabel("NEW FOLDER", color = SkylineColors.TextPrimary, fontSize = 14) },
+                        title = {
+                            Text(
+                                text = "New Folder",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = com.ripple.filemanager.ui.theme.LocalAppFont.current,
+                                color = colors.text
+                            )
+                        },
                         text = {
                             OutlinedTextField(
                                 value = folderName,
                                 onValueChange = { folderName = it },
                                 label = { Text(stringResource(R.string.folder_name_label)) },
                                 singleLine = true,
-                                shape = getDynamicCornerShape(12f, state.cornerRoundness)
+                                shape = com.ripple.filemanager.ui.expressive.dynamicRoundShape(16f),
+                                modifier = Modifier.fillMaxWidth()
                             )
                         },
                         confirmButton = {
-                            TextButton(
+                            Button(
                                 onClick = {
                                     if (folderName.isNotBlank()) {
                                         onAction(AppAction.CreateFolder(folderName))
                                     }
                                     showCreateFolderDialog = false
-                                }
+                                },
+                                shape = com.ripple.filemanager.ui.expressive.dynamicRoundShape(18f),
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.ink)
                             ) {
-                                Text(stringResource(R.string.save_action), color = SkylineColors.TextPrimary)
+                                Text(stringResource(R.string.save_action), fontWeight = FontWeight.SemiBold)
                             }
                         },
                         dismissButton = {
                             TextButton(onClick = { haptics.tap(); showCreateFolderDialog = false }) {
-                                Text(stringResource(R.string.cancel), color = SkylineColors.TextDim)
+                                Text(stringResource(R.string.cancel), color = colors.muted)
                             }
                         },
-                        containerColor = SkylineColors.Surface,
-                        shape = getDynamicCornerShape(12f, state.cornerRoundness)
+                        containerColor = colors.container,
+                        shape = dialogShape
                     )
                 }
 
                 if (showCreateFileDialog) {
                     var fileName by remember { mutableStateOf("") }
+                    val colors = com.ripple.filemanager.ui.expressive.ExpressiveTheme.colors
+                    val dialogShape = com.ripple.filemanager.ui.expressive.dynamicRoundShape(28f)
                     com.ripple.filemanager.ui.GradientAlertDialog(
                         onDismissRequest = { showCreateFileDialog = false },
-                        title = { MonoLabel("NEW FILE", color = SkylineColors.TextPrimary, fontSize = 14) },
+                        title = {
+                            Text(
+                                text = "New File",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = com.ripple.filemanager.ui.theme.LocalAppFont.current,
+                                color = colors.text
+                            )
+                        },
                         text = {
                             OutlinedTextField(
                                 value = fileName,
                                 onValueChange = { fileName = it },
                                 label = { Text(stringResource(R.string.file_name_label)) },
                                 singleLine = true,
-                                shape = getDynamicCornerShape(12f, state.cornerRoundness)
+                                shape = com.ripple.filemanager.ui.expressive.dynamicRoundShape(16f),
+                                modifier = Modifier.fillMaxWidth()
                             )
                         },
                         confirmButton = {
-                            TextButton(
+                            Button(
                                 onClick = {
                                     if (fileName.isNotBlank()) {
                                         onAction(AppAction.CreateFile(fileName))
                                     }
                                     showCreateFileDialog = false
-                                }
+                                },
+                                shape = com.ripple.filemanager.ui.expressive.dynamicRoundShape(18f),
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.ink)
                             ) {
-                                Text(stringResource(R.string.save_action), color = SkylineColors.TextPrimary)
+                                Text(stringResource(R.string.save_action), fontWeight = FontWeight.SemiBold)
                             }
                         },
                         dismissButton = {
                             TextButton(onClick = { haptics.tap(); showCreateFileDialog = false }) {
-                                Text(stringResource(R.string.cancel), color = SkylineColors.TextDim)
+                                Text(stringResource(R.string.cancel), color = colors.muted)
                             }
                         },
-                        containerColor = SkylineColors.Surface,
-                        shape = getDynamicCornerShape(12f, state.cornerRoundness)
+                        containerColor = colors.container,
+                        shape = dialogShape
                     )
                 }
 
@@ -3251,36 +3308,56 @@ fun MainContent(
                     isExtracting = false
                     extractTargetFile = null
                 } else {
+                    val colors = com.ripple.filemanager.ui.expressive.ExpressiveTheme.colors
                     com.ripple.filemanager.ui.GradientAlertDialog(
                         onDismissRequest = {},
-                        title = { com.ripple.filemanager.ui.MonoLabel("EXTRACTING ZIP", color = com.ripple.filemanager.ui.theme.SkylineColors.Amber, fontSize = 14) },
+                        title = {
+                            Text(
+                                text = "Extracting archive",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = com.ripple.filemanager.ui.theme.LocalAppFont.current,
+                                color = colors.text
+                            )
+                        },
                         text = {
                             Column {
-                                Text(stringResource(R.string.extracting_file, extractTargetFile!!.name), color = com.ripple.filemanager.ui.theme.SkylineColors.TextPrimary)
-                                Spacer(modifier = Modifier.height(16.dp))
-                                LinearProgressIndicator(
-                                    progress = { state.extractProgress ?: 0f },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    color = com.ripple.filemanager.ui.theme.SkylineColors.Amber
+                                Text(
+                                    text = stringResource(R.string.extracting_file, extractTargetFile!!.name),
+                                    fontFamily = com.ripple.filemanager.ui.theme.LocalAppFont.current,
+                                    color = colors.muted
+                                )
+                                Spacer(modifier = Modifier.height(14.dp))
+                                com.ripple.filemanager.ui.expressive.ExpressiveWavyLinearProgress(
+                                    progress = state.extractProgress ?: 0f,
+                                    activeColor = colors.accent,
+                                    trackColor = colors.insetCard
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
-                                Text(stringResource(R.string.extraction_progress_percent, ((state.extractProgress ?: 0f) * 100).toInt()), color = com.ripple.filemanager.ui.theme.SkylineColors.TextPrimary)
+                                Text(
+                                    text = stringResource(R.string.extraction_progress_percent, ((state.extractProgress ?: 0f) * 100).toInt()),
+                                    fontWeight = FontWeight.Medium,
+                                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                                    color = colors.text
+                                )
                             }
                         },
                         confirmButton = {
-                            TextButton(onClick = { onAction(AppAction.ToggleExtractPause) }) {
-                                Text(if (state.isExtractPaused) "RESUME" else "PAUSE", color = com.ripple.filemanager.ui.theme.SkylineColors.Amber)
+                            Button(
+                                onClick = { onAction(AppAction.ToggleExtractPause) },
+                                shape = com.ripple.filemanager.ui.expressive.dynamicRoundShape(16f),
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.ink)
+                            ) {
+                                Text(if (state.isExtractPaused) "Resume" else "Pause", fontWeight = FontWeight.SemiBold)
                             }
                         },
                         dismissButton = {
-                            TextButton(onClick = { 
-                                onAction(AppAction.CancelExtract)
-                            }) {
-                                Text(stringResource(R.string.cancel), color = com.ripple.filemanager.ui.theme.SkylineColors.TextDim)
+                            TextButton(onClick = { onAction(AppAction.CancelExtract) }) {
+                                Text(stringResource(R.string.cancel), color = colors.muted)
                             }
                         },
-                        containerColor = com.ripple.filemanager.ui.theme.SkylineColors.Surface,
-                        shape = getDynamicCornerShape(12f, state.cornerRoundness)
+                        containerColor = colors.container,
+                        shape = com.ripple.filemanager.ui.expressive.dynamicRoundShape(28f)
                     )
                 }
             }
@@ -3389,6 +3466,34 @@ fun MainContent(
                 archiveName = "Extraction Error",
                 reason = progressState.reason,
                 onDismiss = { archiveViewModel.resetState() }
+            )
+        }
+
+        if (showMoveToPicker && state.selectedFiles.isNotEmpty()) {
+            val selectedItemsForMove = remember(state.selectedFiles, state.files) {
+                state.files.filter { it.id in state.selectedFiles }
+            }
+            val startPath = selectedItemsForMove.firstOrNull()?.path?.let { File(it).parent }
+                ?: if (state.location.startsWith("/")) state.location else android.os.Environment.getExternalStorageDirectory().path
+            FolderPickerDialog(
+                initialPath = startPath,
+                title = "MOVE TO FOLDER",
+                confirmLabel = "Move here",
+                cornerRoundness = state.cornerRoundness,
+                onDismiss = { showMoveToPicker = false },
+                onFolderSelected = { destPath ->
+                    val invalidMove = selectedItemsForMove.any { item ->
+                        destPath == item.path || destPath.startsWith("${item.path}/")
+                    }
+                    if (invalidMove) {
+                        onAction(AppAction.ShowToast("Cannot move a folder into itself"))
+                    } else {
+                        showMoveToPicker = false
+                        onAction(AppAction.SetClipboard("cut"))
+                        capturedTargetFolderName = File(destPath).name.ifBlank { "Selected Folder" }
+                        onAction(AppAction.PasteClipboard(destPath))
+                    }
+                }
             )
         }
 
@@ -4017,9 +4122,13 @@ fun BatchRenameDialog(
     selectedFileNames: List<String>,
     cornerRoundness: Float,
     onDismiss: () -> Unit,
-    onRename: (String, String, Int, Int, Boolean, String) -> Unit
+    onRename: (String, String, Int, Int, Boolean, String) -> Unit,
+    onRenameMapped: ((List<String>) -> Unit)? = null
 ) {
+    val colors = com.ripple.filemanager.ui.expressive.ExpressiveTheme.colors
     val haptics = com.ripple.filemanager.haptics.LocalHaptics.current
+    var renameModeIndex by remember { mutableStateOf(0) } // 0 = Pattern/Number, 1 = Find & Replace, 2 = Prefix/Suffix
+
     var baseName by remember { mutableStateOf(initialBaseName) }
     var extension by remember { mutableStateOf(initialExtension) }
     var startNumberStr by remember { mutableStateOf("1") }
@@ -4027,174 +4136,234 @@ fun BatchRenameDialog(
     var isPrefix by remember { mutableStateOf(false) }
     var numberingStyle by remember { mutableStateOf("None") }
 
+    var findText by remember { mutableStateOf("") }
+    var replaceText by remember { mutableStateOf("") }
+    var useRegex by remember { mutableStateOf(false) }
+    var ignoreCase by remember { mutableStateOf(true) }
+
+    var customPrefix by remember { mutableStateOf("") }
+    var customSuffix by remember { mutableStateOf("") }
+
+    val pad = paddingStr.toIntOrNull() ?: 0
+    val startNum = startNumberStr.toIntOrNull() ?: 1
+    val previewNames = remember(
+        renameModeIndex, selectedFileNames, baseName, extension, pad, startNum, isPrefix, numberingStyle,
+        findText, replaceText, useRegex, ignoreCase, customPrefix, customSuffix
+    ) {
+        when (renameModeIndex) {
+            1 -> com.ripple.filemanager.data.core.BatchRenameEngine.previewFindReplace(
+                selectedFileNames, findText, replaceText, useRegex, ignoreCase, preserveExtension = true
+            )
+            2 -> com.ripple.filemanager.data.core.BatchRenameEngine.previewPrefixSuffix(
+                selectedFileNames, customPrefix, customSuffix, preserveExtension = true
+            )
+            else -> com.ripple.filemanager.data.core.BatchRenameEngine.previewPatternRename(
+                selectedFileNames, baseName, extension, pad, startNum, isPrefix, numberingStyle
+            )
+        }
+    }
+
+    val dialogShape = com.ripple.filemanager.ui.expressive.dynamicRoundShape(28f)
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(
-            usePlatformDefaultWidth = false
-        )
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.95f)
-                .wrapContentHeight(),
-            shape = getDynamicCornerShape(28f, cornerRoundness),
-            color = com.ripple.filemanager.ui.theme.SkylineColors.Surface,
-            tonalElevation = 6.dp
+                .wrapContentHeight()
+                .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), dialogShape),
+            shape = dialogShape,
+            color = colors.container
         ) {
             Column(
-                modifier = Modifier.padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                modifier = Modifier
+                    .padding(20.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                com.ripple.filemanager.ui.MonoLabel(
-                    text = "BATCH RENAME",
-                    color = com.ripple.filemanager.ui.theme.SkylineColors.Amber,
-                    fontSize = 16
+                Text(
+                    text = "Batch Rename",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = com.ripple.filemanager.ui.theme.LocalAppFont.current,
+                    color = colors.text
                 )
 
-                // Live Preview Section
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
+                com.ripple.filemanager.ui.expressive.ExpressiveConnectedButtonGroup(
+                    options = listOf(
+                        com.ripple.filemanager.ui.expressive.ConnectedButtonOption("Pattern"),
+                        com.ripple.filemanager.ui.expressive.ConnectedButtonOption("Find/Replace"),
+                        com.ripple.filemanager.ui.expressive.ConnectedButtonOption("Add Affix")
+                    ),
+                    selectedIndex = renameModeIndex,
+                    onSelect = { renameModeIndex = it }
+                )
+
+                // Live Before -> After Preview
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(com.ripple.filemanager.ui.expressive.dynamicRoundShape(18f))
+                        .background(colors.card)
+                        .padding(14.dp)
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "Live Preview",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(bottom = 8.dp)
+                            text = "LIVE PREVIEW",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.accent
                         )
-                        
-                        val pad = paddingStr.toIntOrNull() ?: 0
-                        var currentStart = startNumberStr.toIntOrNull() ?: 1
-                        
-                        selectedFileNames.take(5).forEach { originalName ->
-                            val numString = currentStart.toString()
-                            val paddedNumStr = if (pad > numString.length) {
-                                "0".repeat(pad - numString.length) + numString
-                            } else {
-                                numString
+                        selectedFileNames.take(4).forEachIndexed { idx, oldName ->
+                            val newName = previewNames.getOrElse(idx) { oldName }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = oldName,
+                                    fontSize = 12.sp,
+                                    color = colors.muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text("→", fontSize = 12.sp, color = colors.accent)
+                                Text(
+                                    text = newName,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
-                            
-                            val numberStr = when (numberingStyle) {
-                                "None" -> ""
-                                "(1)" -> "($paddedNumStr)"
-                                "0001" -> paddedNumStr
-                                else -> paddedNumStr
-                            }
-                            
-                            val newNameBuilder = StringBuilder()
-                            if (numberingStyle != "None") {
-                                if (isPrefix) {
-                                    newNameBuilder.append(numberStr)
-                                    if (numberingStyle == "0001") newNameBuilder.append("_") else newNameBuilder.append(" ")
-                                }
-                            }
-                            newNameBuilder.append(baseName)
-                            if (numberingStyle != "None") {
-                                if (!isPrefix) {
-                                    if (numberingStyle == "0001") newNameBuilder.append("_") else newNameBuilder.append(" ")
-                                    newNameBuilder.append(numberStr)
-                                }
-                            }
-                            if (extension.isNotEmpty()) {
-                                newNameBuilder.append(".").append(extension.removePrefix("."))
-                            }
-                            
-                            Text(
-                                text = newNameBuilder.toString().trim(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            currentStart++
                         }
-                        if (selectedFileNames.size > 5) {
+                        if (selectedFileNames.size > 4) {
                             Text(
-                                text = "And ${selectedFileNames.size - 5} more...",
+                                text = "+${selectedFileNames.size - 4} more files",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 4.dp)
+                                color = colors.muted
                             )
                         }
                     }
                 }
-                
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = baseName,
-                        onValueChange = { baseName = it },
-                        label = { Text(stringResource(R.string.base_name_label)) },
-                        modifier = Modifier.weight(2f),
-                        singleLine = true,
-                        shape = getDynamicCornerShape(12f, cornerRoundness)
-                    )
-                    OutlinedTextField(
-                        value = extension,
-                        onValueChange = { extension = it },
-                        label = { Text(stringResource(R.string.file_type_label)) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        shape = getDynamicCornerShape(12f, cornerRoundness)
-                    )
-                }
 
-                Text(stringResource(R.string.numbering_style_label), style = MaterialTheme.typography.labelMedium)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.horizontalScroll(rememberScrollState())
-                ) {
-                    listOf("None", "(1)", "0001").forEach { style ->
-                        FilterChip(
-                            selected = numberingStyle == style,
-                            onClick = { numberingStyle = style },
-                            label = { Text(style) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = com.ripple.filemanager.ui.theme.SkylineColors.Amber,
-                                selectedLabelColor = Color(0xFF161009)
-                            )
-                        )
-                    }
-                }
-
-                if (numberingStyle != "None") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                when (renameModeIndex) {
+                    1 -> {
                         OutlinedTextField(
-                            value = startNumberStr,
-                            onValueChange = { startNumberStr = it },
-                            label = { Text(stringResource(R.string.starts_from_label)) },
-                            modifier = Modifier.weight(1f),
+                            value = findText,
+                            onValueChange = { findText = it },
+                            label = { Text(if (useRegex) "Regex pattern" else "Find text") },
+                            modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            shape = getDynamicCornerShape(12f, cornerRoundness)
+                            shape = com.ripple.filemanager.ui.expressive.dynamicRoundShape(14f)
                         )
                         OutlinedTextField(
-                            value = paddingStr,
-                            onValueChange = { paddingStr = it },
-                            label = { Text(stringResource(R.string.leading_zeros_label)) },
-                            modifier = Modifier.weight(1f),
+                            value = replaceText,
+                            onValueChange = { replaceText = it },
+                            label = { Text("Replace with") },
+                            modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            shape = getDynamicCornerShape(12f, cornerRoundness)
+                            shape = com.ripple.filemanager.ui.expressive.dynamicRoundShape(14f)
                         )
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { haptics.tap(); isPrefix = true }) {
-                            RadioButton(
-                                selected = isPrefix,
-                                onClick = { isPrefix = true },
-                                colors = RadioButtonDefaults.colors(selectedColor = com.ripple.filemanager.ui.theme.SkylineColors.Amber)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            com.ripple.filemanager.ui.expressive.ExpressiveChip(
+                                label = "Regex",
+                                selected = useRegex,
+                                onClick = { useRegex = !useRegex }
                             )
-                            Text(stringResource(R.string.prefix_label))
+                            com.ripple.filemanager.ui.expressive.ExpressiveChip(
+                                label = "Ignore case",
+                                selected = ignoreCase,
+                                onClick = { ignoreCase = !ignoreCase }
+                            )
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { haptics.tap(); isPrefix = false }) {
-                            RadioButton(
-                                selected = !isPrefix,
-                                onClick = { isPrefix = false },
-                                colors = RadioButtonDefaults.colors(selectedColor = com.ripple.filemanager.ui.theme.SkylineColors.Amber)
+                    }
+                    2 -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = customPrefix,
+                                onValueChange = { customPrefix = it },
+                                label = { Text("Prefix") },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                shape = com.ripple.filemanager.ui.expressive.dynamicRoundShape(14f)
                             )
-                            Text(stringResource(R.string.suffix_label))
+                            OutlinedTextField(
+                                value = customSuffix,
+                                onValueChange = { customSuffix = it },
+                                label = { Text("Suffix") },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                shape = com.ripple.filemanager.ui.expressive.dynamicRoundShape(14f)
+                            )
+                        }
+                    }
+                    else -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = baseName,
+                                onValueChange = { baseName = it },
+                                label = { Text(stringResource(R.string.base_name_label)) },
+                                modifier = Modifier.weight(2f),
+                                singleLine = true,
+                                shape = com.ripple.filemanager.ui.expressive.dynamicRoundShape(14f)
+                            )
+                            OutlinedTextField(
+                                value = extension,
+                                onValueChange = { extension = it },
+                                label = { Text(stringResource(R.string.file_type_label)) },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                shape = com.ripple.filemanager.ui.expressive.dynamicRoundShape(14f)
+                            )
+                        }
+
+                        Text(stringResource(R.string.numbering_style_label), style = MaterialTheme.typography.labelMedium, color = colors.text)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                        ) {
+                            listOf("None", "(1)", "0001").forEach { style ->
+                                com.ripple.filemanager.ui.expressive.ExpressiveChip(
+                                    label = style,
+                                    selected = numberingStyle == style,
+                                    onClick = { numberingStyle = style }
+                                )
+                            }
+                        }
+
+                        if (numberingStyle != "None") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = startNumberStr,
+                                    onValueChange = { startNumberStr = it },
+                                    label = { Text(stringResource(R.string.starts_from_label)) },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    shape = com.ripple.filemanager.ui.expressive.dynamicRoundShape(14f)
+                                )
+                                OutlinedTextField(
+                                    value = paddingStr,
+                                    onValueChange = { paddingStr = it },
+                                    label = { Text(stringResource(R.string.leading_zeros_label)) },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    shape = com.ripple.filemanager.ui.expressive.dynamicRoundShape(14f)
+                                )
+                            }
+
+                            com.ripple.filemanager.ui.expressive.ExpressiveConnectedButtonGroup(
+                                options = listOf(
+                                    com.ripple.filemanager.ui.expressive.ConnectedButtonOption(stringResource(R.string.prefix_label)),
+                                    com.ripple.filemanager.ui.expressive.ConnectedButtonOption(stringResource(R.string.suffix_label))
+                                ),
+                                selectedIndex = if (isPrefix) 0 else 1,
+                                onSelect = { haptics.tap(); isPrefix = it == 0 }
+                            )
                         }
                     }
                 }
@@ -4205,24 +4374,27 @@ fun BatchRenameDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "${selectedFileNames.size} files selected",
+                        text = "${selectedFileNames.size} selected",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = colors.muted
                     )
-                    
+
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = onDismiss) {
-                            Text(stringResource(R.string.cancel), color = com.ripple.filemanager.ui.theme.SkylineColors.TextDim)
+                            Text(stringResource(R.string.cancel), color = colors.muted)
                         }
                         Button(
                             onClick = {
-                                val pad = paddingStr.toIntOrNull() ?: 0
-                                val start = startNumberStr.toIntOrNull() ?: 1
-                                onRename(baseName, extension, pad, start, isPrefix, numberingStyle)
+                                if (renameModeIndex != 0 && onRenameMapped != null) {
+                                    onRenameMapped(previewNames)
+                                } else {
+                                    onRename(baseName, extension, pad, startNum, isPrefix, numberingStyle)
+                                }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = com.ripple.filemanager.ui.theme.SkylineColors.Amber, contentColor = Color(0xFF161009))
+                            shape = com.ripple.filemanager.ui.expressive.dynamicRoundShape(18f),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.ink)
                         ) {
-                            Text(stringResource(R.string.rename_action))
+                            Text(stringResource(R.string.rename_action), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

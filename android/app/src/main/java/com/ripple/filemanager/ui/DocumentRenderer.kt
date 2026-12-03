@@ -140,7 +140,12 @@ class NativePdfRenderer(
 class SyntheticDocumentRenderer(
     private val context: Context,
     private val file: File,
-    private val type: DocumentSource
+    private val type: DocumentSource,
+    private val textSizePx: Float = 38f,
+    private val customTypeface: Typeface? = null,
+    private val lineSpacingMultiplier: Float = 1.25f,
+    private val backgroundColorInt: Int = Color.WHITE,
+    private val textColorInt: Int = Color.rgb(28, 27, 31)
 ) : DocumentRenderer {
 
     // A4 Aspect ratio ~ 1.414
@@ -156,9 +161,9 @@ class SyntheticDocumentRenderer(
 
     private val textPaint = TextPaint().apply {
         isAntiAlias = true
-        textSize = 38f
-        color = Color.rgb(28, 27, 31)
-        typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+        textSize = textSizePx
+        color = textColorInt
+        typeface = customTypeface ?: Typeface.create(Typeface.SERIF, Typeface.NORMAL)
     }
 
     private var pages: List<CharSequence> = listOf("Loading document…")
@@ -166,19 +171,23 @@ class SyntheticDocumentRenderer(
     var fullTextContent: String = ""
         private set
 
+    var rawEditableContent: String = ""
+        private set
+
     override val pageCount: Int
         get() = pages.size
 
-    suspend fun loadAndPaginateAsync() = withContext(Dispatchers.Default) {
-        val rawText = try {
+    suspend fun loadAndPaginateAsync(overrideText: String? = null) = withContext(Dispatchers.Default) {
+        val rawText = overrideText ?: try {
             when (type) {
                 is DocumentSource.Docx -> parseDocx()
-                else -> parseText()
+                else -> parseRawText()
             }
         } catch (e: Exception) {
             "Error reading document: ${e.message ?: "Unable to read content"}"
         }
 
+        rawEditableContent = rawText
         fullTextContent = rawText
 
         val fullText = if (rawText.isBlank()) {
@@ -199,7 +208,7 @@ class SyntheticDocumentRenderer(
 
             val staticLayout = StaticLayout.Builder.obtain(chunk, 0, chunk.length, textPaint, contentWidth)
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setLineSpacing(0f, 1.25f)
+                .setLineSpacing(0f, lineSpacingMultiplier)
                 .setIncludePad(false)
                 .build()
 
@@ -236,9 +245,9 @@ class SyntheticDocumentRenderer(
         pages = newPages
     }
 
-    private fun parseText(): String {
+    private fun parseRawText(): String {
         val stream = openFileStream(context, file)
-        return stream.use { readTextFromStream(it) }
+        return stream.use { readRawTextFromStream(it) }
     }
 
     private fun parseDocx(): String {
@@ -253,14 +262,14 @@ class SyntheticDocumentRenderer(
         val height = (width * PAGE_ASPECT_RATIO).toInt().coerceAtLeast(1)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(Color.WHITE)
+        canvas.drawColor(backgroundColorInt)
 
         val scale = width.toFloat() / RENDER_WIDTH.toFloat()
         canvas.scale(scale, scale)
 
         val staticLayout = StaticLayout.Builder.obtain(text, 0, text.length, textPaint, contentWidth)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(0f, 1.25f)
+            .setLineSpacing(0f, lineSpacingMultiplier)
             .setIncludePad(false)
             .build()
 
@@ -330,6 +339,25 @@ fun openFileStream(context: Context?, file: File): InputStream {
 
     // Direct attempt if previous checks didn't return
     return FileInputStream(file)
+}
+
+fun readRawTextFromStream(inputStream: InputStream, maxBytes: Int = 4 * 1024 * 1024): String {
+    val buffer = ByteArray(65536)
+    val out = ByteArrayOutputStream()
+    var total = 0
+    var n: Int
+    while (inputStream.read(buffer).also { n = it } != -1) {
+        if (total + n > maxBytes) {
+            val rem = maxBytes - total
+            if (rem > 0) out.write(buffer, 0, rem)
+            break
+        }
+        out.write(buffer, 0, n)
+        total += n
+    }
+    val bytes = out.toByteArray()
+    if (bytes.isEmpty()) return ""
+    return decodeTextBytes(bytes)
 }
 
 fun readTextFromStream(inputStream: InputStream, maxBytes: Int = 4 * 1024 * 1024): String {
@@ -488,6 +516,33 @@ suspend fun readTextContent(file: File, context: Context? = null): String = with
         stream.use { readTextFromStream(it) }
     } catch (e: Exception) {
         "Error reading file: ${e.message ?: "Unable to read content"}"
+    }
+}
+
+suspend fun readEditableTextContent(file: File, context: Context? = null): String = withContext(Dispatchers.IO) {
+    val stream = openFileStream(context, file)
+    stream.use { readRawTextFromStream(it) }
+}
+
+suspend fun writeEditableTextContent(context: Context, file: File, content: String): Result<Unit> = withContext(Dispatchers.IO) {
+    runCatching {
+        val path = file.path
+        if (path.startsWith("content://")) {
+            val uri = Uri.parse(path)
+            val stream = context.contentResolver.openOutputStream(uri, "wt")
+                ?: context.contentResolver.openOutputStream(uri, "w")
+                ?: throw IllegalStateException("Cannot open file for writing")
+            stream.use { out ->
+                out.write(content.toByteArray(Charsets.UTF_8))
+                out.flush()
+            }
+        } else {
+            val parent = file.parentFile
+            if (parent != null && !parent.exists()) {
+                parent.mkdirs()
+            }
+            file.writeText(content, Charsets.UTF_8)
+        }
     }
 }
 

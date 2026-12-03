@@ -60,8 +60,11 @@ import com.ripple.filemanager.archive.ArchiveProgress
 import com.ripple.filemanager.archive.SUPPORTED_ZIP_CHARSETS
 import com.ripple.filemanager.ui.expressive.CookieIcon
 import com.ripple.filemanager.ui.expressive.CookieIconButton
+import com.ripple.filemanager.ui.expressive.ExpressiveSplitButton
 import com.ripple.filemanager.ui.expressive.ExpressiveTheme
 import com.ripple.filemanager.ui.expressive.ExpressiveTokens
+import com.ripple.filemanager.ui.expressive.ExpressiveWavyCircularProgress
+import com.ripple.filemanager.ui.expressive.ExpressiveWavyLinearProgress
 import com.ripple.filemanager.ui.expressive.PageHeader
 import com.ripple.filemanager.ui.expressive.RippleBackground
 import com.ripple.filemanager.ui.expressive.SectionContainer
@@ -567,7 +570,7 @@ fun ArchiveBrowserScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(color = colors.accent)
+                        ExpressiveWavyCircularProgress(color = colors.accent)
                     }
                 } else if (generalError != null) {
                     Box(
@@ -742,32 +745,21 @@ fun ArchiveBrowserScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Button(
-                        onClick = {
+                    ExpressiveSplitButton(
+                        label = "Extract All Files",
+                        icon = Icons.Outlined.Unarchive,
+                        onPrimaryClick = {
                             haptics.tap()
                             showExtractSheet = true
                         },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Outlined.Unarchive, contentDescription = null, tint = colors.ink)
-                            Text(
-                                text = "Extract All Files",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.ink
-                            )
+                        onSecondaryClick = {
+                            haptics.tap()
+                            showExtractSheet = true
                         }
-                    }
+                    )
                 }
             }
         }
@@ -814,14 +806,12 @@ fun ArchiveBrowserScreen(
                             }
                         }
                     }
-                    LinearProgressIndicator(
-                        progress = { jobProgressPercent / 100f },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp)),
-                        color = colors.accent,
-                        trackColor = colors.card
+                    ExpressiveWavyLinearProgress(
+                        progress = jobProgressPercent / 100f,
+                        activeColor = colors.accent,
+                        trackColor = colors.card,
+                        strokeWidth = 4.dp,
+                        waveAmplitude = 2.4.dp
                     )
                 }
             }

@@ -73,28 +73,103 @@ class DocumentThumbnailFetcher(
 
     private fun generateTextThumbnail(): Bitmap? {
         return try {
-            val width = 400
-            val height = 500
+            if (!file.exists() || !file.canRead() || file.length() <= 0L) return null
+
+            val maxSampleBytes = 8192
+            val rawBytes = java.io.FileInputStream(file).use { input ->
+                val buf = ByteArray(maxSampleBytes)
+                val read = input.read(buf)
+                if (read <= 0) return null
+                buf.copyOf(read)
+            }
+
+            // Reject binary files such as Android compiled binary XML (AXML) so they show a clean icon fallback
+            val charset = when {
+                rawBytes.size >= 2 && rawBytes[0] == 0xFF.toByte() && rawBytes[1] == 0xFE.toByte() -> Charsets.UTF_16LE
+                rawBytes.size >= 2 && rawBytes[0] == 0xFE.toByte() && rawBytes[1] == 0xFF.toByte() -> Charsets.UTF_16BE
+                else -> Charsets.UTF_8
+            }
+            if (charset == Charsets.UTF_8) {
+                var controlCount = 0
+                for (b in rawBytes) {
+                    val v = b.toInt() and 0xFF
+                    if (v == 0) return null
+                    if (v < 0x20 && v != 0x09 && v != 0x0A && v != 0x0D) {
+                        controlCount++
+                    }
+                }
+                if (controlCount * 10 > rawBytes.size) return null
+            }
+
+            val rawText = String(rawBytes, charset)
+                .removePrefix("\uFEFF")
+                .replace("\r\n", "\n")
+                .replace('\r', '\n')
+                .replace("\t", "  ")
+
+            val sourceLines = rawText.lineSequence()
+                .map { line -> line.filter { ch -> ch >= ' ' || ch == '\t' }.trimEnd() }
+                .dropWhile { it.isBlank() }
+                .filter { it.isNotBlank() }
+                .take(16)
+                .toList()
+
+            if (sourceLines.isEmpty()) return null
+
+            // Wrap long lines (such as single-line minified XML/JSON) so thumbnails always show visible content
+            val wrappedLines = ArrayList<String>(14)
+            val maxCharsPerLine = 38
+            for (src in sourceLines) {
+                var remaining = src.trimStart().ifEmpty { src }
+                while (remaining.isNotEmpty() && wrappedLines.size < 12) {
+                    if (remaining.length <= maxCharsPerLine) {
+                        wrappedLines.add(remaining)
+                        break
+                    } else {
+                        wrappedLines.add(remaining.substring(0, maxCharsPerLine))
+                        remaining = remaining.substring(maxCharsPerLine)
+                    }
+                }
+                if (wrappedLines.size >= 12) break
+            }
+
+            if (wrappedLines.isEmpty()) return null
+
+            val width = 480
+            val height = 300
             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
-            canvas.drawColor(Color.WHITE)
-            
-            val paint = Paint().apply {
-                color = Color.BLACK
-                textSize = 24f
+            canvas.drawColor(Color.rgb(248, 249, 251))
+
+            val headerPaint = Paint().apply {
+                color = Color.rgb(233, 237, 242)
+                style = Paint.Style.FILL
+            }
+            canvas.drawRect(0f, 0f, width.toFloat(), 26f, headerPaint)
+
+            val extLabelPaint = Paint().apply {
+                color = Color.rgb(92, 102, 114)
+                textSize = 15f
                 isAntiAlias = true
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
             }
-            
-            val reader = file.bufferedReader()
-            var y = 40f
-            var linesCount = 0
-            while (y < height - 40f && linesCount < 20) {
-                val line = reader.readLine() ?: break
-                canvas.drawText(line.take(50), 20f, y, paint)
-                y += paint.textSize + 10f
-                linesCount++
+            val extBadge = file.extension.uppercase().take(8).ifEmpty { "TEXT" }
+            canvas.drawText(extBadge, 18f, 18f, extLabelPaint)
+
+            val textPaint = Paint().apply {
+                color = Color.rgb(32, 36, 42)
+                textSize = 18f
+                isAntiAlias = true
+                typeface = android.graphics.Typeface.MONOSPACE
             }
-            reader.close()
+
+            var y = 52f
+            val lineStep = 23f
+            for (line in wrappedLines) {
+                if (y > height - 14f) break
+                canvas.drawText(line, 18f, y, textPaint)
+                y += lineStep
+            }
             bitmap
         } catch (e: Exception) {
             null
@@ -128,17 +203,27 @@ class DocumentThumbnailFetcher(
             appInfo.sourceDir = file.absolutePath
             appInfo.publicSourceDir = file.absolutePath
             val drawable = appInfo.loadIcon(pm) ?: return null
-            if (drawable is BitmapDrawable && drawable.bitmap != null) {
-                drawable.bitmap
-            } else {
-                val width = drawable.intrinsicWidth.takeIf { it > 0 } ?: 128
-                val height = drawable.intrinsicHeight.takeIf { it > 0 } ?: 128
-                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(bitmap)
-                drawable.setBounds(0, 0, canvas.width, canvas.height)
-                drawable.draw(canvas)
-                bitmap
+
+            val size = 192
+            val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(output)
+            val clipPath = android.graphics.Path().apply {
+                addRoundRect(
+                    0f,
+                    0f,
+                    size.toFloat(),
+                    size.toFloat(),
+                    size * 0.24f,
+                    size * 0.24f,
+                    android.graphics.Path.Direction.CW
+                )
             }
+            canvas.save()
+            canvas.clipPath(clipPath)
+            drawable.setBounds(0, 0, size, size)
+            drawable.draw(canvas)
+            canvas.restore()
+            output
         } catch (e: Exception) {
             null
         }

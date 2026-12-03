@@ -262,6 +262,8 @@ fun SiftTheme(
     subTextScale: Float = 1.0f,
     invertText: Boolean = false,
     cornerRoundness: Float = 0.5f,
+    gridCardScale: Float = 1.0f,
+    folderContainerStyle: com.ripple.filemanager.FolderContainerStyle = com.ripple.filemanager.FolderContainerStyle.BLURRED,
     iconShape: com.ripple.filemanager.IconShapeType = com.ripple.filemanager.IconShapeType.COOKIE,
     content: @Composable () -> Unit
 ) {
@@ -438,6 +440,8 @@ fun SiftTheme(
     CompositionLocalProvider(
         LocalExpressiveColors provides expressiveColors,
         com.ripple.filemanager.ui.expressive.LocalCornerRoundness provides cornerRoundness,
+        com.ripple.filemanager.ui.expressive.LocalGridCardScale provides gridCardScale,
+        com.ripple.filemanager.ui.expressive.LocalFolderContainerStyle provides folderContainerStyle,
         com.ripple.filemanager.ui.expressive.LocalIconShapeType provides iconShape,
         LocalAppFont provides currentAppFont
     ) {

@@ -13,11 +13,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.ripple.filemanager.ui.expressive.ExpressiveTheme
+import com.ripple.filemanager.ui.expressive.dynamicRoundShape
 
 @Composable
 fun GradientDialogSurface(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = dynamicRoundShape(28f),
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = ExpressiveTheme.colors
@@ -40,7 +41,7 @@ fun GradientAlertDialog(
     title: @Composable (() -> Unit)? = null,
     text: @Composable (() -> Unit)? = null,
     icon: @Composable (() -> Unit)? = null,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = dynamicRoundShape(28f),
     containerColor: Color = Color.Unspecified
 ) {
     val colors = ExpressiveTheme.colors

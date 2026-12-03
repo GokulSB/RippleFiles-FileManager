@@ -64,6 +64,7 @@ sealed class AppAction {
         val isPrefix: Boolean, 
         val style: String
     ) : AppAction()
+    data class BatchRenameMapped(val pathToNewName: List<Pair<String, String>>) : AppAction()
     object DeleteSelectedFiles : AppAction()
     data class LogRecentAction(val path: String, val action: String) : AppAction()
     object ClearRecentFiles : AppAction()
@@ -161,6 +162,8 @@ sealed class AppAction {
     data class SetInvertText(val invert: Boolean) : AppAction()
     data class SetCornerRoundness(val roundness: Float) : AppAction()
     data class SetGridColumns(val columns: Int) : AppAction()
+    data class SetGridCardScale(val scale: Float) : AppAction()
+    data class SetFolderContainerStyle(val style: com.ripple.filemanager.FolderContainerStyle) : AppAction()
     data class SetListMode(val isList: Boolean) : AppAction()
     data class SetCustomAppName(val name: String) : AppAction()
     data class SetLauncherPreset(val preset: com.ripple.filemanager.data.LauncherPreset) : AppAction()

@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -40,6 +41,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -50,6 +53,7 @@ import com.ripple.filemanager.AppAction
 import com.ripple.filemanager.AppState
 import com.ripple.filemanager.ThemeMode
 import com.ripple.filemanager.DarkSurfaceStyle
+import com.ripple.filemanager.FolderContainerStyle
 import com.ripple.filemanager.IconShapeType
 import com.ripple.filemanager.R
 import com.ripple.filemanager.ui.expressive.*
@@ -73,7 +77,7 @@ fun SettingsScreen(
     state: AppState,
     onAction: (AppAction) -> Unit
 ) {
-    var expandedSection by rememberSaveable { mutableStateOf<String?>("appearance") }
+    var expandedSection by rememberSaveable { mutableStateOf<String?>(null) }
     val colors = ExpressiveTheme.colors
     val haptics = com.ripple.filemanager.haptics.rememberHapticsController { state.haptics }
 
@@ -337,51 +341,87 @@ private fun ExpressiveAccordionSection(
         animationSpec = tween(200),
         label = "accordion_rotation"
     )
+    val outerShape = dynamicRoundShape(28f)
+    val borderColor = if (isExpanded) {
+        pastel.copy(alpha = 0.85f)
+    } else {
+        colors.line.copy(alpha = colors.lineAlpha)
+    }
+    val stripColor = if (colors.bg.luminance() > 0.5f) {
+        lerp(pastel, colors.text, 0.28f).copy(alpha = 0.82f)
+    } else {
+        pastel.copy(alpha = 0.28f)
+    }
 
-    SectionContainer {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(outerShape)
+            .background(colors.card)
+            .border(
+                width = if (isExpanded) 1.5.dp else 1.dp,
+                color = borderColor,
+                shape = outerShape
+            )
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(IntrinsicSize.Min)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = onToggle
-                )
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                ),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
+            Box(
+                modifier = Modifier
+                    .width(68.dp)
+                    .fillMaxHeight()
+                    .defaultMinSize(minHeight = 68.dp)
+                    .background(stripColor),
+                contentAlignment = Alignment.Center
             ) {
-                CookieIcon(
-                    icon = icon,
-                    bgColor = pastel,
-                    size = 46.dp,
-                    lobes = 8
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
                 )
-                Spacer(modifier = Modifier.width(14.dp))
-                Column {
-                    Text(
-                        text = title,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.text
-                    )
-                    Text(
-                        text = subtitle,
-                        fontSize = 12.sp,
-                        color = colors.muted
-                    )
-                }
             }
-
+            Box(
+                modifier = Modifier
+                    .width(0.5.dp)
+                    .fillMaxHeight()
+                    .background(colors.line.copy(alpha = (colors.lineAlpha * 0.8f).coerceIn(0f, 1f)))
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 14.dp, vertical = 14.dp)
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.text
+                )
+                Text(
+                    text = subtitle,
+                    fontSize = 12.sp,
+                    color = colors.muted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Icon(
                 imageVector = Icons.Default.KeyboardArrowDown,
                 contentDescription = if (isExpanded) "Collapse" else "Expand",
                 tint = colors.muted,
-                modifier = Modifier.rotate(rotation)
+                modifier = Modifier
+                    .padding(end = 16.dp)
+                    .rotate(rotation)
             )
         }
 
@@ -393,7 +433,7 @@ private fun ExpressiveAccordionSection(
             InnerCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 16.dp)
+                    .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 14.dp)
             ) {
                 content()
             }
@@ -808,28 +848,22 @@ private fun SettingsThemeContent(state: AppState, onAction: (AppAction) -> Unit)
             }
         }
 
-        // Default view mode (List vs Grid)
+        // Default view mode (Connected M3 Expressive button group)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Default view mode", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.text)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ExpressiveChip(
-                    label = "List",
-                    icon = Icons.Outlined.ViewList,
-                    selected = state.isListMode,
-                    onClick = { if (!state.isListMode) onAction(AppAction.SetListMode(true)) },
-                    modifier = Modifier.weight(1f)
-                )
-                ExpressiveChip(
-                    label = "Grid",
-                    icon = Icons.Outlined.GridView,
-                    selected = !state.isListMode,
-                    onClick = { if (state.isListMode) onAction(AppAction.SetListMode(false)) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            ExpressiveConnectedButtonGroup(
+                options = listOf(
+                    ConnectedButtonOption("List", androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ViewList),
+                    ConnectedButtonOption("Grid", Icons.Outlined.GridView)
+                ),
+                selectedIndex = if (state.isListMode) 0 else 1,
+                onSelect = { idx ->
+                    val wantList = idx == 0
+                    if (wantList != state.isListMode) {
+                        onAction(AppAction.SetListMode(wantList))
+                    }
+                }
+            )
         }
 
         // Grid columns slider (value shown at left, 2–4)
@@ -855,6 +889,64 @@ private fun SettingsThemeContent(state: AppState, onAction: (AppAction) -> Unit)
                     steps = 1,
                     modifier = Modifier.weight(1f)
                 )
+            }
+        }
+
+        // Grid folder & card size slider (70% – 135%)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Grid folder & card size", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.text)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "${kotlin.math.round(state.gridCardScale * 100).toInt()}%",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.text,
+                    modifier = Modifier.width(46.dp)
+                )
+                ExpressiveSlider(
+                    value = state.gridCardScale,
+                    onValueChange = { onAction(AppAction.SetGridCardScale(it)) },
+                    valueRange = 0.70f..1.35f,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // Folder container style (5 selectable visual styles with live previews)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Folder container style", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.text)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FolderContainerStyle.entries.forEach { style ->
+                    val isSelected = state.folderContainerStyle == style
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            onAction(AppAction.SetFolderContainerStyle(style))
+                        }
+                    ) {
+                        FolderContainerStylePreview(
+                            style = style,
+                            accentColor = colors.accent,
+                            isSelected = isSelected
+                        )
+                        Text(
+                            text = style.label,
+                            fontSize = 11.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isSelected) colors.text else colors.muted
+                        )
+                    }
+                }
             }
         }
 
@@ -1076,9 +1168,45 @@ private fun SettingsSecurityContent(state: AppState, onAction: (AppAction) -> Un
 
 @Composable
 private fun SettingsViewersContent(state: AppState, onAction: (AppAction) -> Unit) {
+    val context = LocalContext.current
+    val colors = ExpressiveTheme.colors
+    var openTextInEditMode by remember { mutableStateOf(isOpenTextInEditModeEnabled(context)) }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ExpressiveViewerRow("Text / PDF", state.viewerTextPdf) {
             onAction(AppAction.SetViewerPreference("Text/PDF", it))
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable {
+                    val next = !openTextInEditMode
+                    openTextInEditMode = next
+                    setOpenTextInEditModeEnabled(context, next)
+                },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    text = "Open text files directly in edit mode",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.text
+                )
+                Text(
+                    text = "Automatically open .txt and text files in edit mode instead of read-only view",
+                    fontSize = 12.sp,
+                    color = colors.muted
+                )
+            }
+            ExpressiveSwitch(
+                checked = openTextInEditMode,
+                onCheckedChange = {
+                    openTextInEditMode = it
+                    setOpenTextInEditModeEnabled(context, it)
+                }
+            )
         }
         ExpressiveViewerRow("Music", state.viewerMusic) {
             onAction(AppAction.SetViewerPreference("Music", it))

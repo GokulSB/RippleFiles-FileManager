@@ -151,7 +151,7 @@ fun CleanerScreen(
                     .background(Color.Black.copy(alpha = 0.4f)),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator(color = colors.accent)
+                ExpressiveWavyCircularProgress(color = colors.accent)
             }
         }
     }
@@ -208,7 +208,8 @@ private fun ExpressiveStorageOverview(
                             Text(
                                 text = "%.1f GB".format(usedGb),
                                 fontSize = 34.sp,
-                                fontWeight = FontWeight.Light,
+                                fontWeight = FontWeight.SemiBold,
+                                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum", letterSpacing = (-0.4).sp),
                                 color = colors.text
                             )
                             Spacer(modifier = Modifier.width(8.dp))

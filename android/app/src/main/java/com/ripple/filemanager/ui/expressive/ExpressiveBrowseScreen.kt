@@ -2,6 +2,7 @@ package com.ripple.filemanager.ui.expressive
 
 import android.os.Environment
 import android.text.format.DateFormat
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,11 +21,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -140,6 +142,33 @@ fun ExpressiveBrowseScreen(
     var showSortSheet by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
     var showStorageSheet by remember { mutableStateOf(false) }
+    var searchQuickFilter by remember { mutableStateOf("all") } // all, folders, large, today
+    var browseCategoryFilter by remember { mutableStateOf("all") }
+    var sizeFilter by remember { mutableStateOf(FileSizeFilter.ALL) }
+    var letterFilter by remember { mutableStateOf(FileLetterFilter.ALL) }
+    var dateFilter by remember { mutableStateOf(FileDateFilter.ALL) }
+    var selectedExtension by remember(state.location) { mutableStateOf<String?>(null) }
+
+    val availableExtensions = remember(state.files) {
+        extractAvailableExtensions(state.files)
+    }
+    val activeFilterCount = remember(browseCategoryFilter, sizeFilter, letterFilter, dateFilter, selectedExtension) {
+        countActiveFileFilters(
+            categoryFilter = browseCategoryFilter,
+            sizeFilter = sizeFilter,
+            letterFilter = letterFilter,
+            dateFilter = dateFilter,
+            selectedExtension = selectedExtension
+        )
+    }
+    val resetBrowseFilters: () -> Unit = {
+        browseCategoryFilter = "all"
+        sizeFilter = FileSizeFilter.ALL
+        letterFilter = FileLetterFilter.ALL
+        dateFilter = FileDateFilter.ALL
+        selectedExtension = null
+        if (state.filter != "all") onAction(AppAction.SetFilter("all"))
+    }
 
     val rootPath = Environment.getExternalStorageDirectory().absolutePath
 
@@ -356,51 +385,76 @@ fun ExpressiveBrowseScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // 4. Controls row: Sort, Filter, List/Grid toggle
+            // 4. Controls row: Connected Sort | Filter + List/Grid toggle
+            val toolbarRoundness = LocalCornerRoundness.current
+            val outerChipR = (19f * (toolbarRoundness * 2f).coerceIn(0f, 1.3f)).dp
+            val innerChipR = (6f * (toolbarRoundness * 2f).coerceIn(0f, 1.3f)).dp
+            val sortConnectedShape = RoundedCornerShape(
+                topStart = outerChipR,
+                bottomStart = outerChipR,
+                topEnd = innerChipR,
+                bottomEnd = innerChipR
+            )
+            val filterConnectedShape = RoundedCornerShape(
+                topStart = innerChipR,
+                bottomStart = innerChipR,
+                topEnd = outerChipR,
+                bottomEnd = outerChipR
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ExpressiveChip(
-                    label = when (state.sortMode) {
-                        SortMode.ALPHABETICAL -> stringResource(R.string.sort_name)
-                        SortMode.DATE -> stringResource(R.string.sort_date_modified)
-                        SortMode.SIZE -> stringResource(R.string.sort_size_label)
-                    },
-                    selected = state.sortMode != SortMode.ALPHABETICAL,
-                    icon = Icons.Outlined.Sort,
-                    onClick = { showSortSheet = true }
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ExpressiveChip(
+                        label = when (state.sortMode) {
+                            SortMode.ALPHABETICAL -> stringResource(R.string.sort_name)
+                            SortMode.DATE -> stringResource(R.string.sort_date_modified)
+                            SortMode.SIZE -> stringResource(R.string.sort_size_label)
+                        },
+                        selected = state.sortMode != SortMode.ALPHABETICAL,
+                        icon = androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Sort,
+                        shape = sortConnectedShape,
+                        onClick = { showSortSheet = true }
+                    )
 
-                ExpressiveChip(
-                    label = if (state.filter != "all") {
-                        when (state.filter) {
-                            "image", "images" -> stringResource(R.string.cat_images)
-                            "video", "videos" -> stringResource(R.string.cat_videos)
-                            "audio" -> stringResource(R.string.cat_audio)
-                            "doc", "docs" -> stringResource(R.string.cat_docs)
-                            "apk", "apps" -> stringResource(R.string.cat_apps)
-                            "archive", "archives" -> stringResource(R.string.cat_archives)
-                            else -> state.filter.replaceFirstChar { it.uppercase() }
-                        }
-                    } else stringResource(R.string.filter_label),
-                    selected = state.filter != "all",
-                    icon = Icons.Outlined.FilterList,
-                    onClick = { showFilterSheet = true }
-                )
+                    ExpressiveChip(
+                        label = when {
+                            activeFilterCount > 1 -> "${stringResource(R.string.filter_label)} ($activeFilterCount)"
+                            browseCategoryFilter != "all" -> browseCategoryFilterLabel(browseCategoryFilter)
+                            activeFilterCount == 1 -> "${stringResource(R.string.filter_label)} (1)"
+                            else -> stringResource(R.string.filter_label)
+                        },
+                        selected = activeFilterCount > 0,
+                        icon = Icons.Outlined.FilterList,
+                        shape = filterConnectedShape,
+                        onClick = { showFilterSheet = true }
+                    )
+                }
 
                 Spacer(modifier = Modifier.weight(1f))
 
+                ShowHiddenFilesButton(
+                    showHidden = state.showHiddenFiles,
+                    onToggle = { onAction(AppAction.SetShowHiddenFiles(!state.showHiddenFiles)) }
+                )
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                val viewToggleShape = dynamicRoundShape(12f, 19f)
                 IconButton(
                     onClick = { onAction(AppAction.ToggleViewMode) },
                     modifier = Modifier
                         .size(38.dp)
-                        .clip(CircleShape)
+                        .clip(viewToggleShape)
                         .background(colors.card)
                 ) {
                     Icon(
-                        imageVector = if (state.isListMode) Icons.Default.GridView else Icons.Default.ViewList,
+                        imageVector = if (state.isListMode) Icons.Default.GridView else androidx.compose.material.icons.Icons.AutoMirrored.Filled.ViewList,
                         contentDescription = "Toggle view",
                         tint = colors.text,
                         modifier = Modifier.size(20.dp)
@@ -409,6 +463,57 @@ fun ExpressiveBrowseScreen(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
+
+            if (activeFilterCount > 0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ActiveFileFilterChipsContent(
+                        categoryFilter = browseCategoryFilter,
+                        sizeFilter = sizeFilter,
+                        letterFilter = letterFilter,
+                        dateFilter = dateFilter,
+                        selectedExtension = selectedExtension,
+                        onClearCategory = { browseCategoryFilter = "all" },
+                        onClearSize = { sizeFilter = FileSizeFilter.ALL },
+                        onClearLetter = { letterFilter = FileLetterFilter.ALL },
+                        onClearDate = { dateFilter = FileDateFilter.ALL },
+                        onClearExtension = { selectedExtension = null },
+                        onClearAll = resetBrowseFilters
+                    )
+                }
+            }
+
+            if (state.query.isNotBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(
+                        "all" to "All matches",
+                        "folders" to "Folders only",
+                        "large" to "> 50 MB",
+                        "today" to "Modified today"
+                    ).forEach { (key, label) ->
+                        ExpressiveChip(
+                            label = label,
+                            selected = searchQuickFilter == key,
+                            onClick = { searchQuickFilter = key }
+                        )
+                    }
+                }
+            } else if (searchQuickFilter != "all") {
+                LaunchedEffect(Unit) { searchQuickFilter = "all" }
+            }
 
             // 4.5 Storage page indicator dots (when >1 storage available)
             if (pages.size > 1) {
@@ -558,41 +663,119 @@ fun ExpressiveBrowseScreen(
                                         }
                                     }
                                 }
-                            } else if (state.isListMode) {
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxSize(),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    contentPadding = PaddingValues(bottom = 130.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+                            } else {
+                                val displayedFiles = remember(
+                                    state.files,
+                                    state.query,
+                                    searchQuickFilter,
+                                    browseCategoryFilter,
+                                    sizeFilter,
+                                    letterFilter,
+                                    dateFilter,
+                                    selectedExtension
                                 ) {
-                                    items(state.files, key = { it.id }) { file ->
-                                        BrowseListRow(
-                                            file = file,
-                                            isSelected = state.selectedFiles.contains(file.id),
-                                            onSelect = { onAction(AppAction.ToggleSelection(file.id)) },
-                                            onClick = { onFileClick(file) },
-                                            onMenuClick = { onFileMenuClick(file) }
+                                    val nowMs = System.currentTimeMillis()
+                                    val dayStart = nowMs - 24L * 60L * 60L * 1000L
+                                    state.files.filter { f ->
+                                        val matchesQuick = if (state.query.isBlank() || searchQuickFilter == "all") {
+                                            true
+                                        } else {
+                                            when (searchQuickFilter) {
+                                                "folders" -> f.type == "folder"
+                                                "large" -> f.sizeBytes >= 50L * 1024L * 1024L
+                                                "today" -> f.lastModified >= dayStart
+                                                else -> true
+                                            }
+                                        }
+                                        matchesQuick && matchesAdvancedFileFilters(
+                                            file = f,
+                                            categoryFilter = browseCategoryFilter,
+                                            sizeFilter = sizeFilter,
+                                            letterFilter = letterFilter,
+                                            dateFilter = dateFilter,
+                                            selectedExtension = selectedExtension,
+                                            nowMs = nowMs
                                         )
                                     }
                                 }
-                            } else {
-                                val columns = state.gridColumns.coerceIn(2, 4)
-                                LazyVerticalGrid(
-                                    columns = GridCells.Fixed(columns),
-                                    modifier = Modifier.fillMaxSize(),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    contentPadding = PaddingValues(bottom = 130.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
-                                ) {
-                                    items(state.files, key = { it.id }) { file ->
-                                        BrowseGridCard(
-                                            file = file,
-                                            isSelected = state.selectedFiles.contains(file.id),
-                                            onSelect = { onAction(AppAction.ToggleSelection(file.id)) },
-                                            onClick = { onFileClick(file) },
-                                            onMenuClick = { onFileMenuClick(file) },
-                                            columns = columns
-                                        )
+                                if (displayedFiles.isEmpty()) {
+                                    InnerCard(modifier = Modifier.fillMaxWidth()) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(32.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Text(
+                                                text = "No files match the active filters",
+                                                fontSize = 15.sp,
+                                                color = colors.muted,
+                                                textAlign = TextAlign.Center
+                                            )
+                                            ExpressiveChip(
+                                                label = "Reset filters",
+                                                selected = true,
+                                                onClick = resetBrowseFilters
+                                            )
+                                        }
                                     }
+                                } else {
+                                val reduced = ExpressiveMotion.isReducedMotion()
+                                CompositionLocalProvider(LocalSearchQuery provides state.query) {
+                                    androidx.compose.animation.AnimatedContent(
+                                        targetState = state.isListMode,
+                                        transitionSpec = {
+                                            if (reduced) {
+                                                androidx.compose.animation.fadeIn(androidx.compose.animation.core.snap()) togetherWith androidx.compose.animation.fadeOut(androidx.compose.animation.core.snap())
+                                            } else {
+                                                androidx.compose.animation.fadeIn(ExpressiveMotion.FastTween) togetherWith androidx.compose.animation.fadeOut(ExpressiveMotion.FadeTween)
+                                            }
+                                        },
+                                        label = "browse_list_grid_toggle",
+                                        modifier = Modifier.fillMaxSize()
+                                    ) { listMode ->
+                                        if (listMode) {
+                                            LazyColumn(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                                contentPadding = PaddingValues(bottom = 130.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+                                            ) {
+                                                items(displayedFiles, key = { it.id }) { file ->
+                                                    BrowseListRow(
+                                                        file = file,
+                                                        isSelected = state.selectedFiles.contains(file.id),
+                                                        onSelect = { onAction(AppAction.ToggleSelection(file.id)) },
+                                                        onClick = { onFileClick(file) },
+                                                        onMenuClick = { onFileMenuClick(file) },
+                                                        modifier = Modifier.animateItem(placementSpec = ExpressiveMotion.IntOffsetSpringSpec)
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            val columns = state.gridColumns.coerceIn(2, 4)
+                                            LazyVerticalGrid(
+                                                columns = GridCells.Fixed(columns),
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                contentPadding = PaddingValues(bottom = 130.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+                                            ) {
+                                                items(displayedFiles, key = { it.id }) { file ->
+                                                    BrowseGridCard(
+                                                        file = file,
+                                                        isSelected = state.selectedFiles.contains(file.id),
+                                                        onSelect = { onAction(AppAction.ToggleSelection(file.id)) },
+                                                        onClick = { onFileClick(file) },
+                                                        onMenuClick = { onFileMenuClick(file) },
+                                                        columns = columns,
+                                                        modifier = Modifier.animateItem(placementSpec = ExpressiveMotion.IntOffsetSpringSpec)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 }
                             }
                         } else {
@@ -749,13 +932,20 @@ fun ExpressiveBrowseScreen(
 
     // Filter Bottom Sheet
     if (showFilterSheet) {
-        FilterBottomSheet(
-            currentFilter = state.filter,
-            onDismiss = { showFilterSheet = false },
-            onSelectFilter = {
-                onAction(AppAction.SetFilter(it))
-                showFilterSheet = false
-            }
+        ExpressiveFileFilterBottomSheet(
+            sizeFilter = sizeFilter,
+            letterFilter = letterFilter,
+            dateFilter = dateFilter,
+            selectedExtension = selectedExtension,
+            availableExtensions = availableExtensions,
+            categoryFilter = browseCategoryFilter,
+            onCategoryChange = { browseCategoryFilter = it },
+            onSizeChange = { sizeFilter = it },
+            onLetterChange = { letterFilter = it },
+            onDateChange = { dateFilter = it },
+            onExtensionChange = { selectedExtension = it },
+            onResetAll = resetBrowseFilters,
+            onDismiss = { showFilterSheet = false }
         )
     }
 }
@@ -775,6 +965,7 @@ internal fun BrowseBreadcrumbs(
 ) {
     val colors = ExpressiveTheme.colors
     val scrollState = rememberScrollState()
+    val crumbShape = dynamicRoundShape(12f, 16f)
 
     Row(
         modifier = Modifier
@@ -792,7 +983,7 @@ internal fun BrowseBreadcrumbs(
 
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(16.dp))
+                .clip(crumbShape)
                 .background(if (isRoot) colors.accent else colors.card)
                 .clickable { onNavigate(rootPath) }
                 .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -820,7 +1011,7 @@ internal fun BrowseBreadcrumbs(
 
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(crumbShape)
                             .background(if (isLast) colors.accent else colors.card)
                             .clickable { onNavigate(target) }
                             .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -840,7 +1031,7 @@ internal fun BrowseBreadcrumbs(
                 Text("/", color = colors.muted, fontSize = 12.sp)
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(crumbShape)
                         .background(colors.card)
                         .clickable { onNavigate(stackLoc) }
                         .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -857,7 +1048,7 @@ internal fun BrowseBreadcrumbs(
                 Text("/", color = colors.muted, fontSize = 12.sp)
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(crumbShape)
                         .background(colors.accent)
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
@@ -1342,102 +1533,25 @@ private fun ConnectCloudPromptContent(
 // LIST ROW & GRID CARD
 // ═══════════════════════════════════════════════════════════════════════
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun BrowseListRow(
     file: FileItem,
     isSelected: Boolean,
     onSelect: () -> Unit,
     onClick: () -> Unit,
-    onMenuClick: () -> Unit
+    onMenuClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val colors = ExpressiveTheme.colors
-    val pastel = if (file.type == "folder") {
-        getFolderAccent(file.name)
-    } else {
-        ExpressiveTokens.categoryPastel(fileTypeCategory(file.name))
-    }
-
-    val roundness = LocalCornerRoundness.current
-    val rowShape = RoundedCornerShape((26f * (roundness * 2).coerceIn(0f, 2f)).dp)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .alpha(if (file.isHidden) 0.55f else 1f)
-            .clip(rowShape)
-            .background(if (isSelected) colors.accent.copy(alpha = 0.25f) else colors.card)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onSelect
-            )
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier.clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onSelect
-            )
-        ) {
-            ExpressiveFileThumbnail(
-                file = file,
-                isSelected = isSelected,
-                size = 48.dp,
-                lobes = cookieLobesForName(file.name)
-            )
-        }
-
-        Spacer(modifier = Modifier.width(14.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = file.name,
-                    fontFamily = com.ripple.filemanager.ui.theme.LocalAppFont.current,
-                    fontSize = 14.sp,
-                    lineHeight = 18.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.text,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (file.isLocked) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Icon(
-                        imageVector = Icons.Outlined.Lock,
-                        contentDescription = "Locked",
-                        tint = colors.accent,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
-            }
-            val meta = if (file.type == "folder") {
-                rememberFolderMeta(file)
-            } else {
-                formatFileMeta(file)
-            }
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = meta,
-                fontFamily = com.ripple.filemanager.ui.theme.LocalAppFont.current,
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
-                color = colors.muted,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        IconButton(onClick = onMenuClick) {
-            Icon(Icons.Default.MoreVert, contentDescription = "Menu", tint = colors.muted, modifier = Modifier.size(18.dp))
-        }
-    }
+    ExpressiveTwoHalfListRow(
+        file = file,
+        isSelected = isSelected,
+        onSelect = onSelect,
+        onClick = onClick,
+        onMenuClick = onMenuClick,
+        modifier = modifier
+    )
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun BrowseGridCard(
     file: FileItem,
@@ -1445,116 +1559,18 @@ internal fun BrowseGridCard(
     onSelect: () -> Unit,
     onClick: () -> Unit,
     onMenuClick: () -> Unit,
-    columns: Int = 2
+    columns: Int = 2,
+    modifier: Modifier = Modifier
 ) {
-    val colors = ExpressiveTheme.colors
-    val pastel = if (file.type == "folder") {
-        getFolderAccent(file.name)
-    } else {
-        ExpressiveTokens.categoryPastel(fileTypeCategory(file.name))
-    }
-    val roundness = LocalCornerRoundness.current
-    val baseRadius = when {
-        columns >= 4 -> 16f
-        columns == 3 -> 22f
-        else -> 28f
-    }
-    val cardShape = RoundedCornerShape((baseRadius * (roundness * 2).coerceIn(0f, 2f)).dp)
-
-    val iconSize = when {
-        columns >= 4 -> 36.dp
-        columns == 3 -> 44.dp
-        else -> 52.dp
-    }
-    val cardPadding = when {
-        columns >= 4 -> 8.dp
-        columns == 3 -> 10.dp
-        else -> 14.dp
-    }
-    val titleFontSize = when {
-        columns >= 4 -> 11.sp
-        columns == 3 -> 12.sp
-        else -> 13.sp
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .alpha(if (file.isHidden) 0.55f else 1f)
-            .clip(cardShape)
-            .background(colors.card)
-            .border(
-                if (isSelected) 2.dp else 1.dp,
-                if (isSelected) colors.accent else colors.line.copy(alpha = colors.lineAlpha),
-                cardShape
-            )
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onSelect
-            )
-    ) {
-        IconButton(
-            onClick = onMenuClick,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(if (columns >= 4) 2.dp else 6.dp)
-                .size(if (columns >= 4) 22.dp else 28.dp)
-        ) {
-            Icon(Icons.Default.MoreVert, contentDescription = "Menu", tint = colors.muted, modifier = Modifier.size(if (columns >= 4) 14.dp else 16.dp))
-        }
-
-        Column(
-            modifier = Modifier.padding(cardPadding),
-            verticalArrangement = Arrangement.spacedBy(if (columns >= 4) 6.dp else if (columns == 3) 8.dp else 12.dp)
-        ) {
-            ExpressiveFileThumbnail(
-                file = file,
-                isSelected = isSelected,
-                size = iconSize,
-                lobes = cookieLobesForName(file.name)
-            )
-
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = file.name,
-                        fontFamily = com.ripple.filemanager.ui.theme.LocalAppFont.current,
-                        fontSize = titleFontSize,
-                        lineHeight = if (columns >= 4) 14.sp else if (columns == 3) 16.sp else 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.text,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (file.isLocked) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.Outlined.Lock,
-                            contentDescription = "Locked",
-                            tint = colors.accent,
-                            modifier = Modifier.size(if (columns >= 4) 10.dp else 12.dp)
-                        )
-                    }
-                }
-
-                val metaText = if (file.type == "folder") {
-                    rememberFolderMeta(file)
-                } else {
-                    formatFileMeta(file)
-                }
-                Text(
-                    text = metaText,
-                    fontFamily = com.ripple.filemanager.ui.theme.LocalAppFont.current,
-                    fontSize = if (columns >= 4) 10.sp else 11.sp,
-                    lineHeight = if (columns >= 4) 13.sp else 14.sp,
-                    color = colors.muted,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
+    ExpressiveTwoHalfGridCard(
+        file = file,
+        isSelected = isSelected,
+        onSelect = onSelect,
+        onClick = onClick,
+        onMenuClick = onMenuClick,
+        columns = columns,
+        modifier = modifier
+    )
 }
 
 private fun fileTypeCategory(name: String): String {
@@ -1582,11 +1598,14 @@ internal fun SortBottomSheet(
     onSelectMode: (SortMode) -> Unit
 ) {
     val colors = ExpressiveTheme.colors
+    val roundness = LocalCornerRoundness.current
+    val sheetRadius = (26f * (roundness * 2f).coerceIn(0f, 1.5f)).dp
+    val rowShape = dynamicRoundShape(12f, 18f)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         dragHandle = null,
         containerColor = colors.container,
-        shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+        shape = RoundedCornerShape(topStart = sheetRadius, topEnd = sheetRadius)
     ) {
         ExpressiveSheetContent(title = stringResource(R.string.sort_by)) {
             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -1599,61 +1618,9 @@ internal fun SortBottomSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(rowShape)
                             .background(if (isSelected) colors.card else Color.Transparent)
                             .clickable { onSelectMode(mode) }
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = label,
-                            fontSize = 15.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            color = colors.text,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (isSelected) {
-                            Icon(Icons.Outlined.Check, contentDescription = null, tint = colors.accent)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun FilterBottomSheet(
-    currentFilter: String,
-    onDismiss: () -> Unit,
-    onSelectFilter: (String) -> Unit
-) {
-    val colors = ExpressiveTheme.colors
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        dragHandle = null,
-        containerColor = colors.container,
-        shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
-    ) {
-        ExpressiveSheetContent(title = stringResource(R.string.filter_label)) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                listOf(
-                    "all" to stringResource(R.string.all_files),
-                    "image" to stringResource(R.string.cat_images),
-                    "video" to stringResource(R.string.cat_videos),
-                    "audio" to stringResource(R.string.cat_audio),
-                    "doc" to stringResource(R.string.cat_docs),
-                    "apk" to stringResource(R.string.cat_apps),
-                    "archive" to stringResource(R.string.cat_archives)
-                ).forEach { (filter, label) ->
-                    val isSelected = filter == currentFilter
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (isSelected) colors.card else Color.Transparent)
-                            .clickable { onSelectFilter(filter) }
                             .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
