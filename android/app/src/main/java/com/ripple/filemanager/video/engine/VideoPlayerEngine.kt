@@ -25,6 +25,7 @@ interface VideoPlayerEngine {
 
     fun attachVideoLayout(layout: VLCVideoLayout)
     fun detachVideoLayout()
+    fun refreshVideoSurface()
 
     fun open(source: VideoSource, options: VideoPlayerOptions = VideoPlayerOptions())
     fun play()

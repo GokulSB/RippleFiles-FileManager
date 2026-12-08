@@ -175,19 +175,22 @@ fun UnifiedBottomPill(
         targetState = bottomState,
         transitionSpec = {
             if (reduced) {
-                fadeIn(androidx.compose.animation.core.snap()) togetherWith fadeOut(androidx.compose.animation.core.snap())
+                (fadeIn(androidx.compose.animation.core.snap()) togetherWith fadeOut(androidx.compose.animation.core.snap()))
+                    .using(SizeTransform(clip = false))
             } else {
                 (fadeIn(com.ripple.filemanager.ui.expressive.ExpressiveMotion.FastTween) +
-                 scaleIn(initialScale = 0.95f, animationSpec = com.ripple.filemanager.ui.expressive.ExpressiveMotion.SpringSpec))
+                 scaleIn(initialScale = 0.94f, animationSpec = com.ripple.filemanager.ui.expressive.ExpressiveMotion.SpatialDefault) +
+                 slideInVertically(animationSpec = com.ripple.filemanager.ui.expressive.ExpressiveMotion.IntOffsetSpringSpec) { it / 4 })
                     .togetherWith(
                         fadeOut(com.ripple.filemanager.ui.expressive.ExpressiveMotion.FadeTween) +
-                        scaleOut(targetScale = 0.95f, animationSpec = com.ripple.filemanager.ui.expressive.ExpressiveMotion.FastTween)
+                        scaleOut(targetScale = 0.94f, animationSpec = com.ripple.filemanager.ui.expressive.ExpressiveMotion.EffectsFast)
                     )
+                    .using(SizeTransform(clip = false) { _, _ -> com.ripple.filemanager.ui.expressive.ExpressiveMotion.IntSizeSpringSpec })
             }
         },
         contentAlignment = Alignment.BottomCenter,
         modifier = modifier.animateContentSize(
-            animationSpec = if (reduced) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(160, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+            animationSpec = if (reduced) androidx.compose.animation.core.snap() else com.ripple.filemanager.ui.expressive.ExpressiveMotion.IntSizeSpringSpec
         ),
         label = "unified_pill"
     ) { target ->
@@ -210,130 +213,289 @@ fun OrganisePendingPill(
 ) {
     var filesExpanded by remember { mutableStateOf(false) }
     val haptics = com.ripple.filemanager.haptics.rememberHapticsController { state.haptics }
-    
+    val colors = ExpressiveTheme.colors
+
     val fileCount = state.organisePendingFiles.size
-    val fileNames = state.organisePendingFiles.map { it.name }
-    
-    val cornerRadius by animateDpAsState(
-        targetValue = if (filesExpanded) 20.dp else 999.dp,
-        animationSpec = tween(180),
-        label = "pill_corner"
-    )
+    val reduced = com.ripple.filemanager.ui.expressive.ExpressiveMotion.isReducedMotion()
     val chevronRotation by animateFloatAsState(
         targetValue = if (filesExpanded) 180f else 0f,
-        animationSpec = tween(180),
-        label = "chevron_rot"
+        animationSpec = if (reduced) snap() else com.ripple.filemanager.ui.expressive.ExpressiveMotion.SpatialDefault,
+        label = "organise_chevron_rot"
     )
-    
+
     Column(
         modifier = modifier
-            .border(1.dp, SkylineColors.Border, RoundedCornerShape(cornerRadius))
-            .clip(RoundedCornerShape(cornerRadius))
-            .background(SkylineColors.Surface)
-            .animateContentSize()
+            .fillMaxWidth()
+            .shadow(
+                elevation = 16.dp,
+                shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp),
+                ambientColor = Color.Transparent,
+                spotColor = colors.shadow.copy(alpha = 0.25f)
+            )
+            .clip(RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp))
+            .background(colors.container)
+            .border(
+                1.dp,
+                colors.line.copy(alpha = colors.lineAlpha),
+                RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+            )
+            .animateContentSize(
+                animationSpec = if (reduced) snap() else com.ripple.filemanager.ui.expressive.ExpressiveMotion.IntSizeSpringSpec
+            )
+            .navigationBarsPadding()
+            .padding(top = 10.dp, bottom = if (filesExpanded) 12.dp else 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (filesExpanded) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 190.dp)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                items(fileNames) { name ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, SkylineColors.Border, RoundedCornerShape(8.dp))
-                            .padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.Folder, contentDescription = null, tint = SkylineColors.TextDim, modifier = Modifier.size(13.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = name,
-                            fontFamily = ManropeFontFamily,
-                            fontSize = 12.5.sp,
-                            color = SkylineColors.TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+        // Centered grab handle
+        Box(
+            modifier = Modifier
+                .padding(bottom = 8.dp)
+                .width(40.dp)
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(colors.muted.copy(alpha = 0.4f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    haptics.tap()
+                    filesExpanded = !filesExpanded
                 }
-            }
-        }
-        
+        )
+
+        // Header Row: CookieIcon + title/subtitle + quick proceed + chevron + cancel
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                .padding(horizontal = 20.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.Outlined.AutoFixHigh,
-                contentDescription = null,
-                tint = SkylineColors.Amber,
-                modifier = Modifier.size(16.dp)
+            CookieIcon(
+                icon = Icons.Outlined.AutoFixHigh,
+                bgColor = ExpressiveTokens.categoryPastel("download"),
+                iconTint = ExpressiveTokens.OnPastel,
+                size = 46.dp,
+                lobes = 8
             )
-            Spacer(modifier = Modifier.width(12.dp))
+
+            Spacer(modifier = Modifier.width(14.dp))
+
             Column(
-                modifier = Modifier.weight(1f).clickable { haptics.tap(); filesExpanded = !filesExpanded }
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = pluralStringResource(R.plurals.items_ready, fileCount, fileCount).uppercase(),
-                        fontFamily = JetBrainsMonoFamily,
-                        fontSize = 11.sp,
-                        letterSpacing = 0.5.sp,
-                        color = SkylineColors.TextPrimary
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(
-                        Icons.Default.KeyboardArrowDown,
-                        contentDescription = null,
-                        tint = SkylineColors.TextDim,
-                        modifier = Modifier.size(13.dp).rotate(chevronRotation)
-                    )
-                }
-                Text(
-                    text = "WILL ORGANISE",
-                    fontFamily = JetBrainsMonoFamily,
-                    fontSize = 9.sp,
-                    color = SkylineColors.TextDim2
-                )
-            }
-            TextButton(
-                onClick = { haptics.tap(); onAction(AppAction.CancelOrganiseDownloads) },
-                contentPadding = PaddingValues(0.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.cancel).uppercase(),
-                    fontFamily = JetBrainsMonoFamily,
-                    fontSize = 10.sp,
-                    color = SkylineColors.TextDim
-                )
-            }
-            Spacer(modifier = Modifier.width(4.dp))
-            Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(SkylineColors.Amber)
-                    .clickable { 
+                    .weight(1f)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
                         haptics.tap()
-                        onAction(AppAction.ConfirmOrganiseDownloads) 
+                        filesExpanded = !filesExpanded
                     }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = SkylineColors.Background, modifier = Modifier.size(14.dp))
-                Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "PROCEED",
-                    fontFamily = JetBrainsMonoFamily,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SkylineColors.Background
+                    text = if (fileCount == 1) {
+                        "1 file to organise"
+                    } else {
+                        "$fileCount files to organise"
+                    },
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = LocalAppFont.current,
+                    color = colors.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = if (filesExpanded) {
+                        "Downloads will sort into folders"
+                    } else {
+                        "Tap to preview • Downloads"
+                    },
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Normal,
+                    fontFamily = LocalAppFont.current,
+                    color = colors.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            CookieIconButton(
+                onClick = {
+                    haptics.tap()
+                    onAction(AppAction.ConfirmOrganiseDownloads)
+                },
+                icon = Icons.Default.AutoFixHigh,
+                bgColor = colors.accent,
+                iconTint = colors.ink,
+                description = "Proceed",
+                size = 36.dp,
+                iconSize = 18.dp,
+                lobes = 8
+            )
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            CookieIconButton(
+                onClick = {
+                    haptics.tap()
+                    filesExpanded = !filesExpanded
+                },
+                icon = Icons.Default.KeyboardArrowUp,
+                bgColor = colors.card,
+                iconTint = colors.text,
+                description = if (filesExpanded) "Collapse" else "Expand details",
+                size = 36.dp,
+                iconSize = 20.dp,
+                modifier = Modifier.rotate(chevronRotation),
+                lobes = 8
+            )
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            CookieIconButton(
+                onClick = {
+                    haptics.tap()
+                    onAction(AppAction.CancelOrganiseDownloads)
+                },
+                icon = Icons.Default.Close,
+                bgColor = colors.card,
+                iconTint = colors.text,
+                description = stringResource(R.string.cancel),
+                size = 36.dp,
+                iconSize = 18.dp,
+                lobes = 8
+            )
+        }
+
+        // Expanded content: File preview list + Dual action buttons
+        AnimatedVisibility(
+            visible = filesExpanded,
+            enter = if (reduced) fadeIn(snap()) else expandVertically(animationSpec = com.ripple.filemanager.ui.expressive.ExpressiveMotion.IntSizeSpringSpec) + fadeIn(animationSpec = com.ripple.filemanager.ui.expressive.ExpressiveMotion.FastTween),
+            exit = if (reduced) fadeOut(snap()) else shrinkVertically(animationSpec = com.ripple.filemanager.ui.expressive.ExpressiveMotion.IntSizeExitTween) + fadeOut(animationSpec = com.ripple.filemanager.ui.expressive.ExpressiveMotion.FadeTween)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Spacer(modifier = Modifier.height(10.dp))
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 160.dp)
+                        .padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(state.organisePendingFiles, key = { it.path }) { file ->
+                        val itemIcon = when (file.type) {
+                            "image" -> Icons.Outlined.Image
+                            "video" -> Icons.Outlined.Movie
+                            "audio" -> Icons.Outlined.Audiotrack
+                            "doc" -> Icons.Outlined.Description
+                            "archive" -> Icons.Outlined.FolderZip
+                            "apk" -> Icons.Outlined.Android
+                            else -> Icons.Outlined.InsertDriveFile
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.card)
+                                .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = itemIcon,
+                                contentDescription = null,
+                                tint = colors.muted,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = file.name,
+                                fontFamily = LocalAppFont.current,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = colors.text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (file.size.isNotBlank()) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = file.size,
+                                    fontFamily = LocalAppFont.current,
+                                    fontSize = 11.sp,
+                                    color = colors.muted
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = {
+                            haptics.tap()
+                            onAction(AppAction.CancelOrganiseDownloads)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.card,
+                            contentColor = colors.text
+                        )
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cancel),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = LocalAppFont.current
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            haptics.tap()
+                            onAction(AppAction.ConfirmOrganiseDownloads)
+                        },
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .height(48.dp),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.accent,
+                            contentColor = colors.ink
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoFixHigh,
+                            contentDescription = null,
+                            tint = colors.ink,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Organise",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = LocalAppFont.current
+                        )
+                    }
+                }
             }
         }
     }
@@ -354,9 +516,10 @@ fun ClipboardArmedPill(
     val fileNames = state.clipboardPaths.map { it.substringAfterLast("/") }
     val isCut = state.clipboardAction == "cut"
     
+    val reduced = com.ripple.filemanager.ui.expressive.ExpressiveMotion.isReducedMotion()
     val chevronRotation by animateFloatAsState(
         targetValue = if (isExpanded) 180f else 0f,
-        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        animationSpec = if (reduced) androidx.compose.animation.core.snap() else com.ripple.filemanager.ui.expressive.ExpressiveMotion.SpatialDefault,
         label = "clipboard_chevron_rot"
     )
 
@@ -372,7 +535,9 @@ fun ClipboardArmedPill(
             .clip(RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp))
             .background(colors.container)
             .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp))
-            .animateContentSize(animationSpec = tween(220, easing = FastOutSlowInEasing))
+            .animateContentSize(
+                animationSpec = if (reduced) androidx.compose.animation.core.snap() else com.ripple.filemanager.ui.expressive.ExpressiveMotion.IntSizeSpringSpec
+            )
             .navigationBarsPadding()
             .padding(top = 10.dp, bottom = if (isExpanded) 12.dp else 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -508,8 +673,8 @@ fun ClipboardArmedPill(
         // Expanded content: File preview list + Dual action buttons
         AnimatedVisibility(
             visible = isExpanded,
-            enter = expandVertically(animationSpec = tween(220, easing = FastOutSlowInEasing)) + fadeIn(animationSpec = tween(180)),
-            exit = shrinkVertically(animationSpec = tween(220, easing = FastOutSlowInEasing)) + fadeOut(animationSpec = tween(150))
+            enter = if (reduced) fadeIn(androidx.compose.animation.core.snap()) else expandVertically(animationSpec = com.ripple.filemanager.ui.expressive.ExpressiveMotion.IntSizeSpringSpec) + fadeIn(animationSpec = com.ripple.filemanager.ui.expressive.ExpressiveMotion.FastTween),
+            exit = if (reduced) fadeOut(androidx.compose.animation.core.snap()) else shrinkVertically(animationSpec = com.ripple.filemanager.ui.expressive.ExpressiveMotion.IntSizeExitTween) + fadeOut(animationSpec = com.ripple.filemanager.ui.expressive.ExpressiveMotion.FadeTween)
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),

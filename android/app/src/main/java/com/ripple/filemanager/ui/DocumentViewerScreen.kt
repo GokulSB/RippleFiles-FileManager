@@ -10,6 +10,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -63,6 +64,7 @@ import com.ripple.filemanager.ui.expressive.ExpressiveTheme
 import com.ripple.filemanager.ui.expressive.ExpressiveTokens
 import com.ripple.filemanager.ui.expressive.ExpressiveWavyCircularProgress
 import com.ripple.filemanager.ui.expressive.dynamicRoundShape
+import com.ripple.filemanager.ui.expressive.LocalCornerRoundness
 import com.ripple.filemanager.ui.expressive.pressScale
 import com.ripple.filemanager.ui.theme.LocalAppFont
 import kotlinx.coroutines.Dispatchers
@@ -72,6 +74,8 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.ripple.filemanager.ui.expressive.cornerShape
+import com.ripple.filemanager.ui.expressive.cornerScale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -419,7 +423,7 @@ fun DocumentViewerScreen(
                         Spacer(modifier = Modifier.height(16.dp))
                         Button(
                             onClick = { showPasswordPrompt = true },
-                            shape = RoundedCornerShape(20.dp),
+                            shape = cornerShape(20f),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = colors.accent,
                                 contentColor = colors.ink
@@ -476,6 +480,7 @@ fun DocumentViewerScreen(
                         VerticalPager(
                             state = pagerState,
                             modifier = Modifier.fillMaxSize(),
+                            beyondViewportPageCount = 1,
                             userScrollEnabled = scale == 1f
                         ) { page ->
                             ExpressiveMainPageItem(
@@ -758,7 +763,7 @@ fun DocumentViewerScreen(
                         }
                     },
                     enabled = pdfPassword.isNotEmpty() && !isDecryptingPdf,
-                    shape = RoundedCornerShape(20.dp),
+                    shape = cornerShape(20f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.accent,
                         contentColor = colors.ink,
@@ -829,12 +834,13 @@ private fun ExpressiveDocTopBar(
                     onBack()
                 },
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
-                bgColor = colors.card,
+                bgColor = colors.container,
                 iconTint = colors.text,
                 description = if (isEditMode) "Exit Edit Mode" else "Back",
-                size = 42.dp,
-                iconSize = 20.dp,
-                lobes = 8
+                size = 52.dp,
+                iconSize = 24.dp,
+                lobes = 8,
+                shape = RoundedCornerShape((18f * (LocalCornerRoundness.current * 2).coerceIn(0f, 2f)).dp)
             )
 
             // File title + page counter / edit state
@@ -842,12 +848,13 @@ private fun ExpressiveDocTopBar(
                 modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = Alignment.Start
             ) {
                 Text(
                     text = if (isEditMode && hasUnsavedChanges) "${fileItem.name} *" else fileItem.name,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 18.sp,
+                    letterSpacing = (-0.3).sp,
+                    fontWeight = FontWeight.Bold,
                     fontFamily = LocalAppFont.current,
                     color = colors.text,
                     maxLines = 1,
@@ -866,7 +873,7 @@ private fun ExpressiveDocTopBar(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = stringResource(R.string.page_of_total, currentPage + 1, pageCount),
-                        fontSize = 12.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Normal,
                         fontFamily = LocalAppFont.current,
                         color = colors.muted
@@ -1037,16 +1044,16 @@ private fun ExpressiveDocThumbnailRail(
             .fillMaxHeight()
             .shadow(
                 elevation = 4.dp,
-                shape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp),
+                shape = RoundedCornerShape(topEnd = 36.dp, bottomEnd = 36.dp),
                 ambientColor = Color.Transparent,
                 spotColor = colors.shadow.copy(alpha = 0.15f)
             )
-            .clip(RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))
+            .clip(RoundedCornerShape(topEnd = 36.dp, bottomEnd = 36.dp))
             .background(colors.container.copy(alpha = 0.6f))
             .border(
                 width = 1.dp,
                 color = colors.line.copy(alpha = colors.lineAlpha),
-                shape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)
+                shape = RoundedCornerShape(topEnd = 36.dp, bottomEnd = 36.dp)
             )
     ) {
         // Rail header
@@ -1215,6 +1222,7 @@ private fun ExpressiveThumbnailItem(
 //  Main Page Item
 // ═══════════════════════════════════════════════════════════════════════════
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ExpressiveMainPageItem(
     index: Int,
@@ -1252,6 +1260,18 @@ fun ExpressiveMainPageItem(
         modifier = Modifier
             .fillMaxSize()
             .clipToBounds()
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onDoubleTap = {
+                        if (currentScale > 1f) {
+                            onScaleChange(1f)
+                            onOffsetChange(Offset.Zero)
+                        } else {
+                            onScaleChange(2f)
+                        }
+                    }
+                )
+            }
             .let { modifier ->
                 if (scale > 1f) {
                     modifier.pointerInput(Unit) {
@@ -1274,7 +1294,10 @@ fun ExpressiveMainPageItem(
                         }
                     }
                 } else {
-                    modifier.transformable(transformableState)
+                    modifier.transformable(
+                        state = transformableState,
+                        canPan = { false }
+                    )
                 }
             },
         contentAlignment = Alignment.Center
@@ -1290,12 +1313,12 @@ fun ExpressiveMainPageItem(
                         translationX = offset.x,
                         translationY = offset.y
                     )
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(cornerShape(28f))
                     .background(colors.container.copy(alpha = 0.35f))
                     .border(
                         1.dp,
                         colors.line.copy(alpha = colors.lineAlpha),
-                        RoundedCornerShape(16.dp)
+                        RoundedCornerShape(28.dp)
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -1385,11 +1408,11 @@ fun ExpressiveFloatingPill(
             modifier = Modifier
                 .shadow(
                     elevation = 12.dp,
-                    shape = RoundedCornerShape(22.dp),
+                    shape = cornerShape(22f),
                     ambientColor = Color.Transparent,
                     spotColor = colors.shadow.copy(alpha = 0.35f)
                 )
-                .clip(RoundedCornerShape(22.dp))
+                .clip(cornerShape(22f))
                 .background(colors.container)
                 .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), RoundedCornerShape(22.dp))
                 .padding(6.dp),
@@ -1486,17 +1509,12 @@ private fun ExpressiveDocBottomSheet(
             .fillMaxWidth()
             .shadow(
                 elevation = 16.dp,
-                shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp),
+                shape = RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp),
                 ambientColor = Color.Transparent,
                 spotColor = colors.shadow.copy(alpha = 0.25f)
             )
-            .clip(RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp))
+            .clip(RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp))
             .background(colors.container)
-            .border(
-                1.dp,
-                colors.line.copy(alpha = colors.lineAlpha),
-                RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
-            )
             .animateContentSize(animationSpec = tween(220, easing = FastOutSlowInEasing))
             .navigationBarsPadding()
             .padding(top = 10.dp, bottom = if (isExpanded) 16.dp else 12.dp),
@@ -1538,7 +1556,7 @@ private fun ExpressiveDocBottomSheet(
                 icon = docIcon,
                 bgColor = ExpressiveTokens.PastelSky,
                 iconTint = ExpressiveTokens.OnPastel,
-                size = 46.dp,
+                size = 60.dp,
                 lobes = 8
             )
 
@@ -1557,8 +1575,9 @@ private fun ExpressiveDocBottomSheet(
             ) {
                 Text(
                     text = fileItem.name,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 20.sp,
+                    letterSpacing = (-0.3).sp,
+                    fontWeight = FontWeight.Bold,
                     fontFamily = LocalAppFont.current,
                     color = colors.text,
                     maxLines = 1,
@@ -1567,7 +1586,7 @@ private fun ExpressiveDocBottomSheet(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "$sizeFormatted · ${ext.uppercase()} · $pageCount pages",
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Normal,
                     fontFamily = LocalAppFont.current,
                     color = colors.muted,
@@ -1586,10 +1605,11 @@ private fun ExpressiveDocBottomSheet(
                 bgColor = colors.card,
                 iconTint = colors.text,
                 description = if (isExpanded) "Collapse" else "Expand",
-                size = 36.dp,
-                iconSize = 20.dp,
+                size = 48.dp,
+                iconSize = 24.dp,
                 modifier = Modifier.rotate(chevronRotation),
-                lobes = 8
+                lobes = 8,
+                shape = RoundedCornerShape(16.dp)
             )
         }
 
@@ -1756,7 +1776,7 @@ private fun ExpressiveDocBottomSheet(
                         .fillMaxWidth()
                         .height(44.dp)
                         .pressScale(pressedScale = 0.96f, interactionSource = pillInteractionSource)
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(cornerShape(22f))
                         .background(colors.accent)
                         .clickable(
                             interactionSource = pillInteractionSource,
@@ -1826,7 +1846,7 @@ private fun DocActionCard(
     val haptics = LocalHaptics.current
 
     val containerBg = when {
-        isDestructive -> colors.accent.copy(alpha = 0.12f)
+        isDestructive -> colors.accent.copy(alpha = 0.16f)
         isHighlight -> colors.accent
         else -> colors.card
     }
@@ -1835,21 +1855,16 @@ private fun DocActionCard(
         isHighlight -> colors.ink
         else -> colors.text
     }
-    val borderColor = when {
-        isDestructive -> colors.accent.copy(alpha = 0.35f)
-        isHighlight -> colors.accent
-        else -> colors.line.copy(alpha = colors.lineAlpha * 2f)
-    }
+    val actionShape = RoundedCornerShape((24f * (LocalCornerRoundness.current * 2).coerceIn(0f, 2f)).dp)
 
     val interactionSource = remember { MutableInteractionSource() }
 
     Column(
         modifier = Modifier
-            .width(68.dp)
+            .width(84.dp)
             .pressScale(pressedScale = 0.94f, interactionSource = interactionSource)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(actionShape)
             .background(containerBg)
-            .border(1.dp, borderColor, RoundedCornerShape(16.dp))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null
@@ -1857,7 +1872,7 @@ private fun DocActionCard(
                 haptics.tap()
                 onClick()
             }
-            .padding(vertical = 10.dp, horizontal = 4.dp),
+            .padding(vertical = 14.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -1865,13 +1880,13 @@ private fun DocActionCard(
             imageVector = icon,
             contentDescription = label,
             tint = contentColor,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(24.dp)
         )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = label,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Bold,
             fontFamily = LocalAppFont.current,
             color = contentColor,
             maxLines = 1,
@@ -1896,7 +1911,7 @@ private fun ExpressiveDocDetailsCard(fileItem: FileItem, pageCount: Int) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(cornerShape(20f))
             .background(colors.card)
             .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), RoundedCornerShape(20.dp))
             .padding(16.dp),

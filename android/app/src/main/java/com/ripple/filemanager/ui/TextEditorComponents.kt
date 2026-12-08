@@ -50,11 +50,14 @@ import com.ripple.filemanager.haptics.LocalHaptics
 import com.ripple.filemanager.ui.expressive.ExpressiveChip
 import com.ripple.filemanager.ui.expressive.ExpressiveSheetContent
 import com.ripple.filemanager.ui.expressive.ExpressiveTheme
+import com.ripple.filemanager.ui.expressive.cornerScale
+import com.ripple.filemanager.ui.expressive.roundShape
 import com.ripple.filemanager.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.ripple.filemanager.ui.expressive.cornerShape
 
 enum class EditorFontOption(
     val displayName: String,
@@ -533,9 +536,15 @@ fun TextEditorSurface(
                 .weight(1f)
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 8.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(
+                    RoundedCornerShape(
+                        topStart = (36f * cornerScale(0)).dp,
+                        topEnd = (36f * cornerScale(1)).dp,
+                        bottomEnd = (36f * cornerScale(2)).dp,
+                        bottomStart = (12f * cornerScale(3)).dp
+                    )
+                )
                 .background(canvasBg)
-                .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), RoundedCornerShape(18.dp))
         ) {
             Row(
                 modifier = Modifier
@@ -709,11 +718,11 @@ private fun EditorToolbarPill(
 
     Row(
         modifier = modifier
-            .height(34.dp)
-            .clip(RoundedCornerShape(17.dp))
+            .height(40.dp)
+            .clip(roundShape())
             .background(bg)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = if (label != null) 11.dp else 9.dp),
+            .padding(horizontal = if (label != null) 14.dp else 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
@@ -722,14 +731,14 @@ private fun EditorToolbarPill(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = fg,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
         if (label != null) {
             Text(
                 text = label,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
                 fontFamily = LocalAppFont.current,
                 color = fg,
                 maxLines = 1
@@ -759,11 +768,10 @@ private fun CompactFindInput(
     val colors = ExpressiveTheme.colors
     Box(
         modifier = modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .height(40.dp)
+            .clip(cornerShape(20f))
             .background(colors.card)
-            .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), RoundedCornerShape(12.dp))
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 14.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         BasicTextField(
@@ -807,7 +815,7 @@ fun TextAppearanceBottomSheet(
         onDismissRequest = onDismiss,
         dragHandle = null,
         containerColor = colors.container,
-        shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+        shape = RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp)
     ) {
         ExpressiveSheetContent(title = "Font & Text Settings") {
             Column(
@@ -833,9 +841,8 @@ fun TextAppearanceBottomSheet(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(cornerShape(24f))
                         .background(previewBg)
-                        .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), RoundedCornerShape(16.dp))
                         .padding(14.dp)
                 ) {
                     Text(

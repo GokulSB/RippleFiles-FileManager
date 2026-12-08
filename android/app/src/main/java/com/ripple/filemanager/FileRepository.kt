@@ -917,6 +917,212 @@ class FileRepository(private val context: Context) {
         results
     }
 
+    suspend fun aiSearchLocalFiles(
+        baseLocation: String,
+        parsed: com.ripple.filemanager.data.ai.ParsedAiQuery,
+        showHidden: Boolean = false
+    ): List<FileItem> = withContext(Dispatchers.IO) {
+        if (baseLocation == "mega" || baseLocation.startsWith("mega_id:") ||
+            baseLocation.startsWith("smb_") || baseLocation.startsWith("ftp_") ||
+            baseLocation.startsWith("sftp_") || baseLocation == "drive" ||
+            baseLocation.startsWith("drive_id:") || baseLocation == "recent" ||
+            baseLocation == "pinned"
+        ) {
+            return@withContext emptyList()
+        }
+
+        val pinned = getPinnedFiles()
+        val locked = getLockedFiles()
+        val dateFormat = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
+        val extStorageRoot = Environment.getExternalStorageDirectory().absolutePath
+        val rootPath = if (baseLocation == "home" || parsed.searchAllStorage) extStorageRoot else baseLocation
+        val rootDir = File(rootPath)
+        if (!rootDir.exists()) return@withContext emptyList()
+
+        val stack = java.util.Stack<File>()
+        stack.push(rootDir)
+
+        val scored = mutableListOf<Pair<FileItem, Int>>()
+        var idCounter = 1
+        val allowHidden = showHidden || parsed.includeHidden
+
+        while (stack.isNotEmpty() && isActive) {
+            val dir = stack.pop()
+            val children = dir.listFiles() ?: continue
+
+            for (child in children) {
+                if (!isActive) break
+                val childHidden = child.name.startsWith(".")
+                if (!allowHidden && childHidden) continue
+                if (child.name == "Android" && child.parentFile?.absolutePath == extStorageRoot) continue
+                if (com.ripple.filemanager.vault.VaultManager.isVaultFileOrPath(context, child.absolutePath)) continue
+
+                val isDir = child.isDirectory
+                val isLock = locked.contains(child.absolutePath)
+                val isPin = pinned.contains(child.absolutePath)
+                val sizeVal = if (isDir) 0L else child.length()
+
+                val score = com.ripple.filemanager.data.ai.OnDeviceAiSearchEngine.scoreCandidate(
+                    name = child.name,
+                    path = child.absolutePath,
+                    isDirectory = isDir,
+                    isHidden = childHidden,
+                    sizeBytes = sizeVal,
+                    lastModifiedMs = child.lastModified(),
+                    isLocked = isLock,
+                    isPinned = isPin,
+                    parsed = parsed,
+                    showHiddenSetting = showHidden
+                )
+                if (score > 0) {
+                    scored.add(fileToItem(child, idCounter++, pinned, locked, dateFormat) to score)
+                }
+
+                if (isDir && (allowHidden || !childHidden)) {
+                    stack.push(child)
+                }
+            }
+        }
+
+        scored.sortedWith(
+            compareByDescending<Pair<FileItem, Int>> { it.second }
+                .thenByDescending { it.first.lastModified }
+                .thenBy { it.first.name.lowercase(Locale.getDefault()) }
+        ).map { it.first }
+    }
+
+    /**
+     * Resolves a spoken/typed folder name (e.g. "download", "downloads", "dcim", "camera",
+     * "screenshots", or a user-created directory) to a local directory if present.
+     */
+    suspend fun resolveDirectoryByName(
+        folderQuery: String,
+        currentLocation: String
+    ): File? = withContext(Dispatchers.IO) {
+        val raw = folderQuery.trim()
+        if (raw.isEmpty()) return@withContext null
+        val lower = raw.lowercase(Locale.getDefault())
+        val extRoot = Environment.getExternalStorageDirectory()
+
+        fun firstExisting(vararg candidates: File): File? =
+            candidates.firstOrNull { it.exists() && it.isDirectory }
+
+        val canonicalMatch: File? = when {
+            lower in setOf("download", "downloads", "donwload", "donwloads", "dwnload", "dl") ->
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            lower == "dcim" ->
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM)
+            lower == "camera" ->
+                firstExisting(
+                    File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), "Camera"),
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM)
+                )
+            lower in setOf("document", "documents", "doc", "docs") ->
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+            lower in setOf("picture", "pictures", "pic", "pics", "photo", "photos", "image", "images") ->
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+            lower in setOf("screenshot", "screenshots") ->
+                firstExisting(
+                    File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Screenshots"),
+                    File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), "Screenshots")
+                )
+            lower in setOf("movie", "movies", "video", "videos") ->
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
+            lower in setOf("music", "audio", "songs") ->
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
+            lower in setOf("audiobook", "audiobooks") ->
+                firstExisting(File(extRoot, "Audiobooks"))
+            lower in setOf("whatsapp") ->
+                firstExisting(
+                    File(extRoot, "Android/media/com.whatsapp/WhatsApp"),
+                    File(extRoot, "WhatsApp")
+                )
+            lower in setOf("telegram") ->
+                firstExisting(
+                    File(extRoot, "Android/media/org.telegram.messenger/Telegram"),
+                    File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Telegram"),
+                    File(extRoot, "Telegram")
+                )
+            lower in setOf("archive", "archives") ->
+                firstExisting(
+                    File(extRoot, "Archives"),
+                    File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Archives")
+                )
+            lower in setOf("root", "internal", "internal storage", "storage") ->
+                extRoot
+            else -> null
+        }
+        if (canonicalMatch != null && canonicalMatch.exists() && canonicalMatch.isDirectory) {
+            return@withContext canonicalMatch
+        }
+
+        // Check direct child of currentLocation (if local) and extRoot
+        val searchRoots = buildList {
+            if (currentLocation.startsWith("/")) {
+                val cur = File(currentLocation)
+                if (cur.exists() && cur.isDirectory) add(cur)
+            }
+            add(extRoot)
+        }.distinctBy { it.absolutePath }
+
+        for (root in searchRoots) {
+            root.listFiles()?.firstOrNull {
+                it.isDirectory && it.name.equals(raw, ignoreCase = true)
+            }?.let { return@withContext it }
+        }
+
+        // Bounded BFS up to depth 3 across extRoot (skipping Android/Vault hidden folders)
+        val queue = ArrayDeque<Pair<File, Int>>()
+        queue.addLast(extRoot to 0)
+        var fuzzyFallback: File? = null
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 400 && isActive) {
+            val (dir, depth) = queue.removeFirst()
+            if (depth >= 3) continue
+            val children = dir.listFiles() ?: continue
+            for (child in children) {
+                if (!child.isDirectory || child.name.startsWith(".")) continue
+                if (child.name == "Android" && dir.absolutePath == extRoot.absolutePath) continue
+                if (com.ripple.filemanager.vault.VaultManager.isVaultFileOrPath(context, child.absolutePath)) continue
+                visited++
+                if (child.name.equals(raw, ignoreCase = true)) {
+                    return@withContext child
+                }
+                if (fuzzyFallback == null &&
+                    com.ripple.filemanager.data.ai.OnDeviceAiSearchEngine.isDirectoryNameFuzzyMatch(raw, child.name)
+                ) {
+                    fuzzyFallback = child
+                }
+                queue.addLast(child to (depth + 1))
+            }
+        }
+        fuzzyFallback
+    }
+
+    suspend fun resolveOrCreateMoveDestination(
+        destName: String,
+        sourceDir: File,
+        currentLocation: String
+    ): File = withContext(Dispatchers.IO) {
+        val clean = destName.trim().ifEmpty { "Moved" }
+        // Check inside sourceDir first if user asked for a subfolder by exact name
+        sourceDir.listFiles()?.firstOrNull {
+            it.isDirectory && it.name.equals(clean, ignoreCase = true)
+        }?.let { return@withContext it }
+
+        resolveDirectoryByName(clean, currentLocation)?.let { return@withContext it }
+
+        val extRoot = Environment.getExternalStorageDirectory()
+        val formattedName = clean.split(Regex("""\s+""")).joinToString(" ") { part ->
+            part.replaceFirstChar { c -> if (c.isLowerCase()) c.titlecase(Locale.getDefault()) else c.toString() }
+        }
+        val target = File(extRoot, formattedName)
+        if (!target.exists()) {
+            target.mkdirs()
+        }
+        target
+    }
+
     suspend fun getFileDetails(path: String): FileDetails = withContext(Dispatchers.IO) {
         val file = File(path)
         val isFolder = file.isDirectory

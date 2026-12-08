@@ -54,6 +54,14 @@ class VideoPlayerPrefs(context: Context) {
         get() = prefs.getBoolean("pip_enabled", true)
         set(value) = prefs.edit().putBoolean("pip_enabled", value).apply()
 
+    var resizableFloatingWindow: Boolean
+        get() = prefs.getBoolean("resizable_floating_window", false)
+        set(value) = prefs.edit().putBoolean("resizable_floating_window", value).apply()
+
+    var floatingWindowWidthPx: Int
+        get() = prefs.getInt("floating_window_width_px", 0)
+        set(value) = prefs.edit().putInt("floating_window_width_px", value).apply()
+
     fun savePosition(fileKey: String, positionMs: Long, durationMs: Long) {
         if (!resumePlayback) return
         val editor = prefs.edit()

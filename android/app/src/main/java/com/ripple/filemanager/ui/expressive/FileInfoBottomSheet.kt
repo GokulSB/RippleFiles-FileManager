@@ -1,5 +1,8 @@
 package com.ripple.filemanager.ui.expressive
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -11,7 +14,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Share
@@ -56,8 +61,9 @@ fun FileInfoBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
+        dragHandle = null,
         containerColor = colors.container,
-        shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+        shape = RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp)
     ) {
         Column(
             modifier = Modifier
@@ -77,24 +83,47 @@ fun FileInfoBottomSheet(
                     .background(colors.muted.copy(alpha = 0.4f))
             )
 
-            // Header row: left-aligned title (Outfit 400 22sp) + "✕" close cookie button
+            // Header: cookie icon chip, bold name + subtitle, round close button
+            val isFolderItem = file.type == "folder" || fileDetails?.isFolder == true
+            val headerSubtitle = listOfNotNull(
+                if (isFolderItem) "Folder" else file.type.replaceFirstChar { it.uppercase() },
+                fileDetails?.size
+            ).joinToString(" · ")
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = file.name,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Normal,
-                    fontFamily = LocalAppFont.current,
-                    color = colors.text,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                CookieIcon(
+                    icon = if (isFolderItem) Icons.Outlined.Folder else Icons.Outlined.Description,
+                    bgColor = if (isFolderItem) com.ripple.filemanager.ui.getFolderAccent(file.name) else colors.accent,
+                    size = 60.dp,
+                    lobes = cookieLobesForName(file.name)
                 )
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = file.name,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = LocalAppFont.current,
+                        letterSpacing = (-0.4).sp,
+                        color = colors.text,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (headerSubtitle.isNotEmpty()) {
+                        Text(
+                            text = headerSubtitle,
+                            fontSize = 14.sp,
+                            fontFamily = LocalAppFont.current,
+                            color = colors.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.width(12.dp))
                 CookieIconButton(
                     onClick = onDismissRequest,
@@ -102,8 +131,9 @@ fun FileInfoBottomSheet(
                     bgColor = colors.card,
                     iconTint = colors.text,
                     description = "Close",
-                    size = 40.dp,
-                    lobes = 8
+                    size = 48.dp,
+                    lobes = 8,
+                    shape = roundShape()
                 )
             }
 
@@ -176,13 +206,13 @@ fun FileInfoBottomSheet(
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                actions.chunked(3).forEach { rowActions ->
+                actions.chunked(3).forEachIndexed { rowIndex, rowActions ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        rowActions.forEach { act ->
+                        rowActions.forEachIndexed { colIndex, act ->
                             Box(
                                 modifier = Modifier.weight(1f),
                                 contentAlignment = Alignment.Center
@@ -192,6 +222,8 @@ fun FileInfoBottomSheet(
                                     icon = act.icon,
                                     iconTint = act.iconTint,
                                     labelColor = act.labelColor,
+                                    isDestructive = act.title == "Delete",
+                                    tileIndex = rowIndex * 3 + colIndex,
                                     onClick = act.onClick
                                 )
                             }
@@ -203,21 +235,24 @@ fun FileInfoBottomSheet(
                 }
             }
 
-            // Section divider line
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp)
-                    .height(1.dp)
-                    .background(colors.line.copy(alpha = colors.lineAlpha))
-            )
+            Spacer(modifier = Modifier.height(16.dp))
 
             // Stat rows (Type, Size, Items, Modified, Owner) inside an InnerCard
+            val sheetReduced = ExpressiveMotion.isReducedMotion()
             InnerCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp)
+                    .padding(horizontal = 16.dp)
+                    .animateContentSize(
+                        animationSpec = if (sheetReduced) snap() else ExpressiveMotion.IntSizeSpringSpec
+                    ),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+                shape = RoundedCornerShape(
+                    topStart = (32f * cornerScale(0)).dp,
+                    topEnd = (32f * cornerScale(1)).dp,
+                    bottomEnd = (12f * cornerScale(2)).dp,
+                    bottomStart = (12f * cornerScale(3)).dp
+                )
             ) {
                 if (fileDetails == null) {
                     Row(
@@ -269,7 +304,7 @@ fun FileInfoBottomSheet(
                                 Text(
                                     text = value,
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.Normal,
+                                    fontWeight = FontWeight.Bold,
                                     fontFamily = LocalAppFont.current,
                                     color = colors.text,
                                     textAlign = TextAlign.End,
@@ -289,14 +324,20 @@ fun FileInfoBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
             // Path row inside its own InnerCard (allows wrapping so long paths are never clipped)
             InnerCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                shape = RoundedCornerShape(
+                    topStart = (12f * cornerScale(0)).dp,
+                    topEnd = (12f * cornerScale(1)).dp,
+                    bottomEnd = (32f * cornerScale(2)).dp,
+                    bottomStart = (32f * cornerScale(3)).dp
+                )
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
@@ -333,36 +374,51 @@ private fun ActionTileItem(
     icon: ImageVector,
     iconTint: Color,
     labelColor: Color,
+    isDestructive: Boolean,
+    tileIndex: Int,
     onClick: () -> Unit
 ) {
     val colors = ExpressiveTheme.colors
+    val sTS = cornerScale(0)
+    val sTE = cornerScale(1)
+    val sBE = cornerScale(2)
+    val sBS = cornerScale(3)
+    val tileShape = when (tileIndex % 6) {
+        0 -> RoundedCornerShape(topStart = (32f * sTS).dp, topEnd = (12f * sTE).dp, bottomEnd = (12f * sBE).dp, bottomStart = (12f * sBS).dp)
+        2 -> RoundedCornerShape(topStart = (12f * sTS).dp, topEnd = (32f * sTE).dp, bottomEnd = (12f * sBE).dp, bottomStart = (12f * sBS).dp)
+        3 -> RoundedCornerShape(topStart = (12f * sTS).dp, topEnd = (12f * sTE).dp, bottomEnd = (12f * sBE).dp, bottomStart = (32f * sBS).dp)
+        5 -> RoundedCornerShape(topStart = (12f * sTS).dp, topEnd = (12f * sTE).dp, bottomEnd = (32f * sBE).dp, bottomStart = (12f * sBS).dp)
+        else -> RoundedCornerShape(topStart = (12f * sTS).dp, topEnd = (12f * sTE).dp, bottomEnd = (12f * sBE).dp, bottomStart = (12f * sBS).dp)
+    }
 
+    val interactionSource = remember { MutableInteractionSource() }
     Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
+            .fillMaxWidth()
+            .height(88.dp)
+            .pressScale(pressedScale = 0.94f, interactionSource = interactionSource)
+            .clip(tileShape)
+            .background(if (isDestructive) colors.accent.copy(alpha = 0.16f) else colors.card)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
                 onClick = onClick
             )
-            .padding(horizontal = 4.dp, vertical = 6.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        CookieIcon(
-            icon = icon,
-            bgColor = colors.card,
-            iconTint = iconTint,
-            size = 46.dp,
-            lobes = 8
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(24.dp)
         )
-        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = title,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
             fontFamily = LocalAppFont.current,
             color = labelColor,
-            textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

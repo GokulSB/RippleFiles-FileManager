@@ -84,7 +84,7 @@ fun ExpressiveFileThumbnail(
     shape: Shape? = null,
     lobes: Int = cookieLobesForName(file.name)
 ) {
-    val activeShape = shape ?: rememberIconShape(lobes = lobes)
+    val activeShape = shape ?: (if (file.type == "folder") folderIconShape(file.name) else rememberIconShape(lobes = lobes))
     val colors = ExpressiveTheme.colors
     val ext = remember(file.name) { file.name.substringAfterLast('.', "").lowercase(Locale.getDefault()) }
     val pastel = remember(file.name, file.type) {

@@ -42,6 +42,8 @@ import com.ripple.filemanager.ui.expressive.ExpressiveTheme
 import com.ripple.filemanager.ui.expressive.ExpressiveTokens
 import com.ripple.filemanager.ui.theme.LocalAppFont
 import java.util.UUID
+import com.ripple.filemanager.ui.expressive.cornerShape
+import com.ripple.filemanager.ui.expressive.cornerScale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,7 +82,7 @@ fun NextcloudConnectionsDialog(
             sheetState = sheetState,
             dragHandle = null,
             containerColor = colors.container,
-            shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+            shape = RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp)
         ) {
             Column(
                 modifier = Modifier
@@ -112,15 +114,15 @@ fun NextcloudConnectionsDialog(
                     CookieIcon(
                         icon = Icons.Outlined.CloudSync,
                         bgColor = pastel,
-                        size = 46.dp,
+                        size = 60.dp,
                         lobes = 8
                     )
                     Spacer(modifier = Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Nextcloud Connections",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
                             fontFamily = LocalAppFont.current,
                             color = colors.text,
                             maxLines = 1,
@@ -181,8 +183,8 @@ fun NextcloudConnectionsDialog(
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(24.dp),
+                            .height(56.dp),
+                        shape = cornerShape(28f),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.card,
                             contentColor = colors.text
@@ -191,7 +193,7 @@ fun NextcloudConnectionsDialog(
                         Text(
                             text = stringResource(R.string.close),
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Bold,
                             fontFamily = LocalAppFont.current
                         )
                     }
@@ -203,8 +205,8 @@ fun NextcloudConnectionsDialog(
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(24.dp),
+                            .height(56.dp),
+                        shape = cornerShape(28f),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.accent,
                             contentColor = colors.ink
@@ -215,7 +217,7 @@ fun NextcloudConnectionsDialog(
                         Text(
                             text = stringResource(R.string.new_connection),
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                             fontFamily = LocalAppFont.current
                         )
                     }
@@ -241,11 +243,10 @@ fun NextcloudConnectionItem(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(cornerShape(24f))
             .background(colors.card)
-            .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(14.dp)
+            .padding(16.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -359,7 +360,7 @@ fun NextcloudFormDialog(
         sheetState = sheetState,
         dragHandle = null,
         containerColor = colors.container,
-        shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+        shape = RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp)
     ) {
         Column(
             modifier = Modifier
@@ -392,15 +393,15 @@ fun NextcloudFormDialog(
                 CookieIcon(
                     icon = Icons.Outlined.CloudSync,
                     bgColor = pastel,
-                    size = 46.dp,
+                    size = 60.dp,
                     lobes = 8
                 )
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Add Nextcloud",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
                         fontFamily = LocalAppFont.current,
                         color = colors.text,
                         maxLines = 1,
@@ -542,8 +543,8 @@ fun NextcloudFormDialog(
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp),
-                    shape = RoundedCornerShape(24.dp),
+                        .height(56.dp),
+                    shape = cornerShape(28f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.card,
                         contentColor = colors.text
@@ -552,7 +553,7 @@ fun NextcloudFormDialog(
                     Text(
                         text = stringResource(R.string.cancel),
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.Bold,
                         fontFamily = LocalAppFont.current
                     )
                 }
@@ -578,8 +579,8 @@ fun NextcloudFormDialog(
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp),
-                    shape = RoundedCornerShape(24.dp),
+                        .height(56.dp),
+                    shape = cornerShape(28f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.accent,
                         contentColor = colors.ink
@@ -588,7 +589,7 @@ fun NextcloudFormDialog(
                     Text(
                         text = "Connect",
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         fontFamily = LocalAppFont.current
                     )
                 }

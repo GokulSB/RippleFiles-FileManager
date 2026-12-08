@@ -3,8 +3,10 @@ package com.ripple.filemanager.ui.expressive
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -286,7 +288,7 @@ private fun OpenSourceLicensesBottomSheet(
         sheetState = sheetState,
         dragHandle = null,
         containerColor = colors.container,
-        shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+        shape = RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp)
     ) {
         Column(
             modifier = Modifier
@@ -413,13 +415,19 @@ private fun AboutLinkRow(
 ) {
     val colors = ExpressiveTheme.colors
     val pastel = ExpressiveTokens.categoryPastel(category)
+    val interactionSource = remember { MutableInteractionSource() }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
+            .pressScale(pressedScale = 0.97f, interactionSource = interactionSource)
+            .clip(cornerShape(26f))
             .background(colors.card)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -1,6 +1,13 @@
 package com.ripple.filemanager.ui.expressive
 
-import androidx.compose.animation.animateColorAsState
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -21,6 +28,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -34,21 +42,27 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.videoFrameMillis
 import com.ripple.filemanager.FolderContainerStyle
+import com.ripple.filemanager.SearchBarStyle
 import java.io.File
 import java.util.Locale
 import androidx.compose.ui.text.TextStyle
@@ -77,17 +91,119 @@ fun SectionTitle(
 ) {
     Text(
         text = title,
-        fontSize = 22.sp,
-        fontWeight = FontWeight.Normal,
+        fontSize = 26.sp,
+        fontWeight = FontWeight.SemiBold,
         fontFamily = LocalAppFont.current,
+        letterSpacing = (-0.5).sp,
         color = color,
         modifier = modifier
     )
 }
 
 val LocalCornerRoundness = compositionLocalOf { 0.5f }
+
+/** Optional per-corner radius settings (each value 0..1, 0.5 = default). */
+data class CornerSettings(
+    val custom: Boolean = false,
+    val topStart: Float = 0.5f,
+    val topEnd: Float = 0.5f,
+    val bottomEnd: Float = 0.5f,
+    val bottomStart: Float = 0.5f
+)
+
+val LocalCornerSettings = compositionLocalOf { CornerSettings() }
+
+/** Selectable shape for folder icons (Browse and Cloud pages). */
+enum class FolderIconShape(val label: String) {
+    MATCH_ICON("Match icon"),
+    RANDOM("Random"),
+    SPHERE("Sphere"),
+    ROUNDED_SQUARE("Rounded square"),
+    SQUIRCLE("Squircle"),
+    PETAL("Petal"),
+    COOKIE("Cookie")
+}
+
+val LocalFolderIconShape = compositionLocalOf { FolderIconShape.MATCH_ICON }
+
+/** Shape for a folder's icon chip, following the folder icon shape or global icon shape setting. */
+@Composable
+fun folderIconShape(name: String): androidx.compose.ui.graphics.Shape {
+    val setting = LocalFolderIconShape.current
+    val resolved = if (setting == FolderIconShape.RANDOM) {
+        val options = listOf(
+            FolderIconShape.SPHERE,
+            FolderIconShape.ROUNDED_SQUARE,
+            FolderIconShape.PETAL,
+            FolderIconShape.COOKIE,
+            FolderIconShape.SQUIRCLE
+        )
+        options[(name.hashCode() and 0x7fffffff) % options.size]
+    } else setting
+    return when (resolved) {
+        FolderIconShape.MATCH_ICON -> rememberIconShape(
+            lobes = cookieLobesForName(name),
+            cornerRoundness = LocalCornerRoundness.current
+        )
+        FolderIconShape.SPHERE, FolderIconShape.RANDOM -> roundShape()
+        FolderIconShape.ROUNDED_SQUARE -> RoundedCornerShape(
+            topStart = (14f * cornerScale(0)).dp,
+            topEnd = (14f * cornerScale(1)).dp,
+            bottomEnd = (14f * cornerScale(2)).dp,
+            bottomStart = (14f * cornerScale(3)).dp
+        )
+        FolderIconShape.SQUIRCLE -> RoundedCornerShape(percent = 32)
+        FolderIconShape.PETAL -> RoundedCornerShape(
+            topStartPercent = 50,
+            topEndPercent = 10,
+            bottomEndPercent = 50,
+            bottomStartPercent = 10
+        )
+        FolderIconShape.COOKIE -> rememberIconShape(
+            type = com.ripple.filemanager.IconShapeType.COOKIE,
+            lobes = cookieLobesForName(name),
+            cornerRoundness = LocalCornerRoundness.current
+        )
+    }
+}
+
+/**
+ * Scale multiplier (0..2, 1 = default) for one corner: 0 = top-start, 1 = top-end,
+ * 2 = bottom-end, 3 = bottom-start. Follows the global roundness unless custom corners are on.
+ */
+@Composable
+fun cornerScale(corner: Int): Float {
+    val settings = LocalCornerSettings.current
+    val value = if (settings.custom) {
+        when (corner) {
+            0 -> settings.topStart
+            1 -> settings.topEnd
+            2 -> settings.bottomEnd
+            else -> settings.bottomStart
+        }
+    } else {
+        LocalCornerRoundness.current
+    }
+    return (value * 2).coerceIn(0f, 2f)
+}
+
+/** Pill / circle shape that follows the corner radius settings (square at 0, full circle at default and above). */
+@Composable
+fun roundShape(): androidx.compose.ui.graphics.Shape {
+    fun pct(scale: Float) = (50f * scale.coerceIn(0f, 1f)).toInt()
+    return RoundedCornerShape(
+        topStartPercent = pct(cornerScale(0)),
+        topEndPercent = pct(cornerScale(1)),
+        bottomEndPercent = pct(cornerScale(2)),
+        bottomStartPercent = pct(cornerScale(3))
+    )
+}
 val LocalGridCardScale = compositionLocalOf { 1.0f }
-val LocalFolderContainerStyle = compositionLocalOf { FolderContainerStyle.BLURRED }
+val LocalFolderContainerStyle = compositionLocalOf { FolderContainerStyle.TONAL_SURFACE }
+val LocalSearchBarStyle = compositionLocalOf { SearchBarStyle.CLASSIC }
+val LocalSearchAllStorage = compositionLocalOf { false }
+val LocalOnToggleSearchScope = compositionLocalOf<((Boolean) -> Unit)?> { null }
+val LocalOnAiCommand = compositionLocalOf<((String) -> Unit)?> { null }
 val LocalSearchQuery = compositionLocalOf { "" }
 
 fun highlightSearchMatches(
@@ -123,52 +239,74 @@ fun dynamicRoundShape(
     baseRadiusDp: Float,
     maxRadiusDp: Float = baseRadiusDp * 2f
 ): RoundedCornerShape {
-    val roundness = LocalCornerRoundness.current
-    val radius = (baseRadiusDp * (roundness * 2f)).coerceIn(0f, maxRadiusDp)
-    return RoundedCornerShape(radius.dp)
+    val ts = cornerScale(0)
+    val te = cornerScale(1)
+    val be = cornerScale(2)
+    val bs = cornerScale(3)
+    return RoundedCornerShape(
+        topStart = (baseRadiusDp * ts).coerceIn(0f, maxRadiusDp).dp,
+        topEnd = (baseRadiusDp * te).coerceIn(0f, maxRadiusDp).dp,
+        bottomEnd = (baseRadiusDp * be).coerceIn(0f, maxRadiusDp).dp,
+        bottomStart = (baseRadiusDp * bs).coerceIn(0f, maxRadiusDp).dp
+    )
 }
 
+/** Rounded rectangle whose four corners each follow their own corner radius setting. */
+@Composable
+fun cornerShape(baseDp: Float): RoundedCornerShape = RoundedCornerShape(
+    topStart = (baseDp * cornerScale(0)).dp,
+    topEnd = (baseDp * cornerScale(1)).dp,
+    bottomEnd = (baseDp * cornerScale(2)).dp,
+    bottomStart = (baseDp * cornerScale(3)).dp
+)
+
+/**
+ * Expressive group wrapper. The old heavy outer container was removed; cards now sit
+ * directly on the screen background and carry the expressive shape themselves.
+ * [cornerRadius] is kept for source compatibility.
+ */
 @Composable
 fun SectionContainer(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = (34f * (LocalCornerRoundness.current * 2).coerceIn(0f, 2f)).dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val colors = ExpressiveTheme.colors
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .shadow(
-                8.dp,
-                RoundedCornerShape(cornerRadius),
-                ambientColor = colors.bg,
-                spotColor = colors.shadow
-            )
-            .clip(RoundedCornerShape(cornerRadius))
-            .background(colors.container)
-            .border(
-                1.dp,
-                colors.line.copy(alpha = colors.lineAlpha),
-                RoundedCornerShape(cornerRadius)
-            )
-            .padding(12.dp),
+        modifier = modifier.fillMaxWidth(),
         content = content
     )
 }
 
+/**
+ * Expressive card. With no explicit [cornerRadius] it uses the asymmetric
+ * expressive shape (large corners, one tight corner). An explicit radius stays uniform.
+ */
 @Composable
 fun InnerCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = (26f * (LocalCornerRoundness.current * 2).coerceIn(0f, 2f)).dp,
+    cornerRadius: Dp = Dp.Unspecified,
     contentPadding: PaddingValues = PaddingValues(16.dp),
+    shape: androidx.compose.ui.graphics.Shape? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = ExpressiveTheme.colors
+    val scale = (LocalCornerRoundness.current * 2).coerceIn(0f, 2f)
+    val cardShape: androidx.compose.ui.graphics.Shape = if (shape != null) shape else if (cornerRadius == Dp.Unspecified) {
+        RoundedCornerShape(
+            topStart = (36f * cornerScale(0)).dp,
+            topEnd = (36f * cornerScale(1)).dp,
+            bottomEnd = (36f * cornerScale(2)).dp,
+            bottomStart = (12f * cornerScale(3)).dp
+        )
+    } else {
+        RoundedCornerShape(cornerRadius)
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(cornerRadius))
+            .clip(cardShape)
             .background(colors.card)
+            .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), cardShape)
             .padding(contentPadding),
         content = content
     )
@@ -183,6 +321,716 @@ fun getSearchBarShape(
     val baseRadius = 16f
     val radius = (baseRadius * (roundness * 2f)).coerceIn(0f, maxRadius)
     return RoundedCornerShape(radius.dp)
+}
+
+@Composable
+private fun searchBarShapeForStyle(style: SearchBarStyle): Shape = when (style) {
+    SearchBarStyle.SQUIRCLE_SCOPE -> cornerShape(18f)
+    SearchBarStyle.CLASSIC,
+    SearchBarStyle.SPLIT_AI_ORB,
+    SearchBarStyle.FROSTED_GLOW,
+    SearchBarStyle.DUAL_ACTION_ASK_AI -> cornerShape(30f)
+}
+
+/**
+ * Unified expressive search bar supporting all 5 [SearchBarStyle] variants.
+ * Every bar container and inner button/pill follows global & custom corner radius settings.
+ */
+@Composable
+fun ExpressiveSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    onAiSearchClick: (() -> Unit)? = null,
+    style: SearchBarStyle = LocalSearchBarStyle.current,
+    height: Dp = 58.dp,
+    baseContainerColor: Color? = null
+) {
+    val colors = ExpressiveTheme.colors
+    val isLight = colors.bg.luminance() > 0.5f
+    val surfaceColor = baseContainerColor ?: colors.container
+    val outerShape = searchBarShapeForStyle(style)
+    val searchAllStorage = LocalSearchAllStorage.current
+    val onToggleScope = LocalOnToggleSearchScope.current
+    val onRunAiCommand = LocalOnAiCommand.current
+    val reduced = ExpressiveMotion.isReducedMotion()
+    val context = LocalContext.current
+
+    val voiceLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val spoken = matches?.firstOrNull()?.trim().orEmpty()
+            if (spoken.isNotEmpty()) {
+                if (onRunAiCommand != null) {
+                    onRunAiCommand(spoken)
+                } else {
+                    onQueryChange(spoken)
+                }
+            }
+        }
+    }
+
+    fun launchVoiceSearch() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, placeholder)
+        }
+        try {
+            voiceLauncher.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, "Voice search is not available on this device", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    @Composable
+    fun RowScope.SearchFieldAndClear(
+        fontSize: androidx.compose.ui.unit.TextUnit = 15.sp,
+        fontWeight: FontWeight = FontWeight.Medium
+    ) {
+        BasicTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.weight(1f),
+            textStyle = TextStyle(
+                fontSize = fontSize,
+                color = colors.text,
+                fontWeight = fontWeight,
+                fontFamily = LocalAppFont.current
+            ),
+            cursorBrush = SolidColor(colors.accent),
+            singleLine = true,
+            decorationBox = { innerTextField ->
+                if (query.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        fontSize = fontSize,
+                        fontWeight = fontWeight,
+                        fontFamily = LocalAppFont.current,
+                        color = colors.muted.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                innerTextField()
+            }
+        )
+
+        AnimatedVisibility(
+            visible = query.isNotEmpty(),
+            enter = ExpressiveMotion.popEnter(reduced),
+            exit = ExpressiveMotion.popExit(reduced)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val clearInteraction = remember { MutableInteractionSource() }
+                val clearShape = roundShape()
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .pressScale(pressedScale = 0.90f, interactionSource = clearInteraction)
+                        .clip(clearShape)
+                        .background(colors.card)
+                        .clickable(
+                            interactionSource = clearInteraction,
+                            indication = LocalIndication.current
+                        ) { onQueryChange("") },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Clear search",
+                        tint = colors.text,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+        }
+    }
+
+    @Composable
+    fun VoiceActionButton(
+        tint: Color = colors.muted,
+        buttonSize: Dp = 32.dp,
+        iconSize: Dp = 18.dp
+    ) {
+        IconButton(
+            onClick = { launchVoiceSearch() },
+            modifier = Modifier.size(buttonSize)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Mic,
+                contentDescription = "Voice AI search",
+                tint = tint,
+                modifier = Modifier.size(iconSize)
+            )
+        }
+    }
+
+    when (style) {
+        SearchBarStyle.CLASSIC -> {
+            Row(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .clip(outerShape)
+                    .background(surfaceColor)
+                    .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), outerShape)
+                    .padding(start = 16.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = null,
+                    tint = colors.muted,
+                    modifier = Modifier.size(21.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                SearchFieldAndClear()
+                VoiceActionButton(tint = colors.muted)
+                Spacer(modifier = Modifier.width(4.dp))
+                if (onAiSearchClick != null) {
+                    val aiSize = (height - 10.dp).coerceAtLeast(36.dp)
+                    val aiInteraction = remember { MutableInteractionSource() }
+                    val aiShape = roundShape()
+                    Box(
+                        modifier = Modifier
+                            .size(aiSize)
+                            .pressScale(pressedScale = 0.92f, interactionSource = aiInteraction)
+                            .clip(aiShape)
+                            .background(colors.accent)
+                            .clickable(
+                                interactionSource = aiInteraction,
+                                indication = LocalIndication.current,
+                                onClick = onAiSearchClick
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = "AI Search",
+                            tint = colors.ink,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        SearchBarStyle.SPLIT_AI_ORB -> {
+            Row(
+                modifier = modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(height)
+                        .clip(outerShape)
+                        .background(surfaceColor)
+                        .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), outerShape)
+                        .padding(start = 16.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Search,
+                        contentDescription = null,
+                        tint = colors.muted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    SearchFieldAndClear()
+                    VoiceActionButton(tint = colors.muted)
+                }
+                if (onAiSearchClick != null) {
+                    val orbShape = roundShape()
+                    val orbInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .size(height)
+                            .pressScale(pressedScale = 0.92f, interactionSource = orbInteraction)
+                            .clip(orbShape)
+                            .background(colors.accent)
+                            .clickable(
+                                interactionSource = orbInteraction,
+                                indication = LocalIndication.current,
+                                onClick = onAiSearchClick
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = "AI Smart Search",
+                            tint = colors.ink,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        SearchBarStyle.SQUIRCLE_SCOPE -> {
+            val borderColor = lerp(colors.line, colors.accent, 0.25f)
+                .copy(alpha = (colors.lineAlpha * 1.4f).coerceIn(0.14f, 0.30f))
+            Row(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .clip(outerShape)
+                    .background(surfaceColor)
+                    .border(1.dp, borderColor, outerShape)
+                    .padding(start = 14.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = null,
+                    tint = colors.muted,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                SearchFieldAndClear(fontSize = 14.sp)
+                VoiceActionButton(tint = colors.muted, buttonSize = 28.dp, iconSize = 17.dp)
+                Spacer(modifier = Modifier.width(4.dp))
+
+                if (onToggleScope != null) {
+                    val scopeShape = cornerShape(10f)
+                    val scopeBg = if (searchAllStorage) {
+                        colors.accent
+                    } else {
+                        lerp(colors.card, colors.accent, if (isLight) 0.18f else 0.24f)
+                    }
+                    val scopeFg = if (searchAllStorage) {
+                        colors.ink
+                    } else if (isLight) {
+                        ExpressiveTokens.OnPastel
+                    } else {
+                        colors.accent
+                    }
+                    val scopeInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .pressScale(pressedScale = 0.93f, interactionSource = scopeInteraction)
+                            .clip(scopeShape)
+                            .background(scopeBg)
+                            .clickable(
+                                interactionSource = scopeInteraction,
+                                indication = LocalIndication.current
+                            ) { onToggleScope(!searchAllStorage) }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (searchAllStorage) "All" else "Folder",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = LocalAppFont.current,
+                            color = scopeFg,
+                            maxLines = 1
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+
+                if (onAiSearchClick != null) {
+                    val aiShape = cornerShape(12f)
+                    val aiSize = (height - 14.dp).coerceAtLeast(34.dp)
+                    val aiInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .size(aiSize)
+                            .pressScale(pressedScale = 0.92f, interactionSource = aiInteraction)
+                            .clip(aiShape)
+                            .background(colors.accent)
+                            .clickable(
+                                interactionSource = aiInteraction,
+                                indication = LocalIndication.current,
+                                onClick = onAiSearchClick
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = "AI Search",
+                            tint = colors.ink,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        SearchBarStyle.FROSTED_GLOW -> {
+            val glassBg = lerp(surfaceColor, colors.card, 0.30f).copy(alpha = if (isLight) 0.80f else 0.78f)
+            val glassBorder = lerp(colors.line, colors.accent, 0.42f).copy(alpha = if (isLight) 0.22f else 0.26f)
+            Row(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .clip(outerShape)
+                    .background(glassBg)
+                    .border(1.dp, glassBorder, outerShape)
+                    .padding(start = 16.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                SearchFieldAndClear()
+                VoiceActionButton(tint = colors.accent.copy(alpha = 0.85f))
+                Spacer(modifier = Modifier.width(4.dp))
+                if (onAiSearchClick != null) {
+                    val ringSize = (height - 12.dp).coerceAtLeast(36.dp)
+                    val ringShape = cornerShape(15f)
+                    val innerShape = cornerShape(13.5f)
+                    val ringBrush = Brush.linearGradient(
+                        colors = listOf(colors.accent, lerp(colors.accent, colors.ink, 0.45f))
+                    )
+                    val innerBg = if (isLight) colors.bg else lerp(colors.bg, colors.card, 0.55f)
+                    val aiInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .size(ringSize)
+                            .pressScale(pressedScale = 0.92f, interactionSource = aiInteraction)
+                            .clip(ringShape)
+                            .background(ringBrush)
+                            .clickable(
+                                interactionSource = aiInteraction,
+                                indication = LocalIndication.current,
+                                onClick = onAiSearchClick
+                            )
+                            .padding(1.5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(innerShape)
+                                .background(innerBg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = "Frosted AI Assistant",
+                                tint = colors.accent,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        SearchBarStyle.DUAL_ACTION_ASK_AI -> {
+            Row(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .clip(outerShape)
+                    .background(surfaceColor)
+                    .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), outerShape)
+                    .padding(start = 14.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = null,
+                    tint = colors.muted,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                SearchFieldAndClear(fontSize = 14.sp)
+
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(20.dp)
+                        .background(colors.line.copy(alpha = 0.22f))
+                )
+                Spacer(modifier = Modifier.width(2.dp))
+                VoiceActionButton(tint = colors.muted, buttonSize = 34.dp, iconSize = 18.dp)
+
+                if (onAiSearchClick != null) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    val askShape = cornerShape(20f)
+                    val askInteraction = remember { MutableInteractionSource() }
+                    Row(
+                        modifier = Modifier
+                            .height((height - 14.dp).coerceAtLeast(34.dp))
+                            .pressScale(pressedScale = 0.93f, interactionSource = askInteraction)
+                            .clip(askShape)
+                            .background(colors.accent)
+                            .clickable(
+                                interactionSource = askInteraction,
+                                indication = LocalIndication.current,
+                                onClick = onAiSearchClick
+                            )
+                            .padding(horizontal = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = colors.ink,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "Ask AI",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = LocalAppFont.current,
+                            color = colors.ink,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Miniature preview card for [SearchBarStyle], rendered inside Appearance settings.
+ * Mirrors the active theme and live corner radius settings.
+ */
+@Composable
+fun SearchBarStylePreview(
+    style: SearchBarStyle,
+    isSelected: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colors = ExpressiveTheme.colors
+    val isLight = colors.bg.luminance() > 0.5f
+    val cardShape = cornerShape(18f)
+    val barShape = when (style) {
+        SearchBarStyle.SQUIRCLE_SCOPE -> cornerShape(10f)
+        else -> cornerShape(16f)
+    }
+    val barHeight = 30.dp
+    val previewReduced = ExpressiveMotion.isReducedMotion()
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) colors.accent else colors.line.copy(alpha = colors.lineAlpha),
+        animationSpec = if (previewReduced) snap() else ExpressiveMotion.EffectsColorSpec,
+        label = "search_preview_border_color"
+    )
+    val borderWidth by animateDpAsState(
+        targetValue = if (isSelected) 2.dp else 1.dp,
+        animationSpec = if (previewReduced) snap() else ExpressiveMotion.DpSpringSpec,
+        label = "search_preview_border_width"
+    )
+
+    Box(
+        modifier = modifier
+            .size(width = 166.dp, height = 66.dp)
+            .clip(cardShape)
+            .background(colors.bg)
+            .border(borderWidth, borderColor, cardShape)
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        when (style) {
+            SearchBarStyle.CLASSIC -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(barHeight)
+                        .clip(barShape)
+                        .background(colors.container)
+                        .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), barShape)
+                        .padding(start = 8.dp, end = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Outlined.Search, null, tint = colors.muted, modifier = Modifier.size(12.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(colors.muted.copy(alpha = 0.38f)))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(Icons.Outlined.Mic, null, tint = colors.muted, modifier = Modifier.size(11.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(roundShape())
+                            .background(colors.accent),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, null, tint = colors.ink, modifier = Modifier.size(12.dp))
+                    }
+                }
+            }
+
+            SearchBarStyle.SPLIT_AI_ORB -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(barHeight)
+                            .clip(barShape)
+                            .background(colors.container)
+                            .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), barShape)
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Outlined.Search, null, tint = colors.muted, modifier = Modifier.size(12.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(colors.muted.copy(alpha = 0.38f)))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(Icons.Outlined.Mic, null, tint = colors.muted, modifier = Modifier.size(11.dp))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(barHeight)
+                            .clip(roundShape())
+                            .background(colors.accent),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, null, tint = colors.ink, modifier = Modifier.size(13.dp))
+                    }
+                }
+            }
+
+            SearchBarStyle.SQUIRCLE_SCOPE -> {
+                val scopeShape = cornerShape(6f)
+                val aiShape = cornerShape(7f)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(barHeight)
+                        .clip(barShape)
+                        .background(colors.container)
+                        .border(1.dp, lerp(colors.line, colors.accent, 0.25f).copy(alpha = 0.24f), barShape)
+                        .padding(start = 7.dp, end = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Outlined.Search, null, tint = colors.muted, modifier = Modifier.size(11.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(colors.muted.copy(alpha = 0.35f)))
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Icon(Icons.Outlined.Mic, null, tint = colors.muted, modifier = Modifier.size(10.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(scopeShape)
+                            .background(lerp(colors.card, colors.accent, 0.22f))
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    ) {
+                        Text("Folder", fontSize = 7.sp, fontWeight = FontWeight.SemiBold, color = if (isLight) ExpressiveTokens.OnPastel else colors.accent)
+                    }
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(aiShape)
+                            .background(colors.accent),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, null, tint = colors.ink, modifier = Modifier.size(11.dp))
+                    }
+                }
+            }
+
+            SearchBarStyle.FROSTED_GLOW -> {
+                val glassBg = lerp(colors.container, colors.card, 0.30f).copy(alpha = 0.78f)
+                val glassBorder = lerp(colors.line, colors.accent, 0.42f).copy(alpha = 0.28f)
+                val ringShape = cornerShape(8f)
+                val innerShape = cornerShape(7f)
+                val ringBrush = Brush.linearGradient(listOf(colors.accent, lerp(colors.accent, colors.ink, 0.45f)))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(barHeight)
+                        .clip(barShape)
+                        .background(glassBg)
+                        .border(1.dp, glassBorder, barShape)
+                        .padding(start = 8.dp, end = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Outlined.Search, null, tint = colors.accent, modifier = Modifier.size(12.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(colors.muted.copy(alpha = 0.38f)))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(Icons.Outlined.Mic, null, tint = colors.accent.copy(alpha = 0.85f), modifier = Modifier.size(11.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(ringShape)
+                            .background(ringBrush)
+                            .padding(1.5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(innerShape)
+                                .background(if (isLight) colors.bg else lerp(colors.bg, colors.card, 0.55f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.AutoAwesome, null, tint = colors.accent, modifier = Modifier.size(11.dp))
+                        }
+                    }
+                }
+            }
+
+            SearchBarStyle.DUAL_ACTION_ASK_AI -> {
+                val askShape = cornerShape(12f)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(barHeight)
+                        .clip(barShape)
+                        .background(colors.container)
+                        .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), barShape)
+                        .padding(start = 7.dp, end = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Outlined.Search, null, tint = colors.muted, modifier = Modifier.size(11.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(colors.muted.copy(alpha = 0.35f)))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Box(Modifier.width(1.dp).height(12.dp).background(colors.line.copy(alpha = 0.22f)))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(Icons.Outlined.Mic, null, tint = colors.muted, modifier = Modifier.size(11.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .height(22.dp)
+                            .clip(askShape)
+                            .background(colors.accent)
+                            .padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, null, tint = colors.ink, modifier = Modifier.size(9.dp))
+                        Text("Ask AI", fontSize = 7.5.sp, fontWeight = FontWeight.Bold, color = colors.ink)
+                    }
+                }
+            }
+        }
+
+        if (isSelected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(15.dp)
+                    .clip(CircleShape)
+                    .background(colors.accent),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Check, "Selected", tint = colors.ink, modifier = Modifier.size(9.dp))
+            }
+        }
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -230,7 +1078,7 @@ fun ExpressiveScreenHeader(
         title.length > 16 -> 24.sp
         title.length > 12 -> 28.sp
         title.length > 8 -> 32.sp
-        else -> 36.sp
+        else -> 34.sp
     }
 
     Column(
@@ -246,43 +1094,51 @@ fun ExpressiveScreenHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            val headerScale = (LocalCornerRoundness.current * 2).coerceIn(0f, 2f)
             CookieIconButton(
                 onClick = onLeftClick,
                 icon = leftIcon,
-                bgColor = colors.card,
+                bgColor = colors.container,
                 description = leftDescription,
                 iconTint = colors.text,
-                size = if (rightAction != null) 40.dp else 46.dp,
-                lobes = 8
+                size = if (rightAction != null) 44.dp else 52.dp,
+                lobes = 8,
+                shape = cornerShape(18f)
             )
 
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .padding(horizontal = 12.dp),
+                horizontalAlignment = Alignment.Start
             ) {
                 Text(
                     text = title,
                     fontSize = titleFontSize,
-                    fontWeight = if (rightAction != null) FontWeight.Normal else FontWeight.ExtraLight,
+                    fontWeight = if (rightAction != null) FontWeight.SemiBold else FontWeight.Bold,
                     fontFamily = LocalAppFont.current,
                     color = colors.text,
-                    letterSpacing = if (rightAction != null) (-0.4).sp else (-0.6).sp,
+                    letterSpacing = if (rightAction != null) (-0.4).sp else (-1).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Start
                 )
                 if (subtitle.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(2.dp))
                     if (onSubtitleClick != null) {
                         val subtitleChipShape = RoundedCornerShape((12f * (LocalCornerRoundness.current * 2)).coerceIn(0f, 24f).dp)
+                        val subtitleInteraction = remember { MutableInteractionSource() }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
+                                .pressScale(pressedScale = 0.96f, interactionSource = subtitleInteraction)
                                 .clip(subtitleChipShape)
-                                .clickable(onClick = onSubtitleClick)
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .clickable(
+                                    interactionSource = subtitleInteraction,
+                                    indication = LocalIndication.current,
+                                    onClick = onSubtitleClick
+                                )
+                                .padding(end = 6.dp, top = 2.dp, bottom = 2.dp)
                         ) {
                             Text(
                                 text = subtitle,
@@ -292,7 +1148,7 @@ fun ExpressiveScreenHeader(
                                 color = colors.muted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center
+                                textAlign = TextAlign.Start
                             )
                             if (subtitleChevron) {
                                 Spacer(modifier = Modifier.width(2.dp))
@@ -313,7 +1169,7 @@ fun ExpressiveScreenHeader(
                             color = colors.muted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Start
                         )
                     }
                 }
@@ -325,96 +1181,27 @@ fun ExpressiveScreenHeader(
                 CookieIconButton(
                     onClick = onRightClick,
                     icon = rightIcon,
-                    bgColor = colors.card,
+                    bgColor = colors.container,
                     description = rightDescription,
-                    iconTint = colors.text,
-                    size = 46.dp,
-                    lobes = 8
+                    iconTint = colors.accent,
+                    size = 52.dp,
+                    lobes = 8,
+                    shape = roundShape()
                 )
             } else {
-                Spacer(modifier = Modifier.size(46.dp))
+                Spacer(modifier = Modifier.size(52.dp))
             }
         }
 
         if (showSearch) {
-            val iconShapeType = LocalIconShapeType.current
-            val cornerRoundness = LocalCornerRoundness.current
-            val searchBarShape = remember(iconShapeType, cornerRoundness) {
-                getSearchBarShape(iconShapeType, cornerRoundness)
-            }
             Spacer(modifier = Modifier.height(8.dp))
-
-            // 56dp Search Pill with AI search sparkle cookie
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .clip(searchBarShape)
-                    .background(colors.insetCard)
-                    .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), searchBarShape)
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(
-                    imageVector = Icons.Outlined.Search,
-                    contentDescription = null,
-                    tint = colors.muted,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-
-                BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    modifier = Modifier.weight(1f),
-                    textStyle = TextStyle(
-                        fontSize = 16.sp,
-                        color = colors.text,
-                        fontWeight = FontWeight.Normal,
-                        fontFamily = LocalAppFont.current
-                    ),
-                    cursorBrush = SolidColor(colors.accent),
-                    singleLine = true,
-                    decorationBox = { innerTextField ->
-                        if (query.isEmpty()) {
-                            Text(
-                                text = searchPlaceholder,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Normal,
-                                fontFamily = LocalAppFont.current,
-                                color = colors.muted.copy(alpha = 0.7f)
-                            )
-                        }
-                        innerTextField()
-                    }
-                )
-
-                if (query.isNotEmpty()) {
-                    CookieIconButton(
-                        onClick = { onQueryChange("") },
-                        icon = Icons.Default.Close,
-                        bgColor = colors.card,
-                        description = "Clear search",
-                        iconTint = colors.text,
-                        size = 32.dp,
-                        lobes = 8
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-
-                if (onAiSearchClick != null) {
-                    CookieIconButton(
-                        onClick = onAiSearchClick,
-                        icon = Icons.Default.AutoAwesome,
-                        bgColor = colors.card,
-                        description = "AI Search / Organise",
-                        iconTint = colors.text,
-                        size = 38.dp,
-                        lobes = 8
-                    )
-                }
-            }
+            ExpressiveSearchBar(
+                query = query,
+                onQueryChange = onQueryChange,
+                placeholder = searchPlaceholder,
+                onAiSearchClick = onAiSearchClick,
+                height = 60.dp
+            )
         }
     }
 }
@@ -480,14 +1267,15 @@ fun ShowHiddenFilesButton(
 ) {
     val colors = ExpressiveTheme.colors
     val haptics = LocalHaptics.current
+    val reduced = ExpressiveMotion.isReducedMotion()
     val bgColor by animateColorAsState(
         targetValue = if (showHidden) colors.accent else colors.card,
-        animationSpec = tween(180),
+        animationSpec = if (reduced) snap() else ExpressiveMotion.EffectsColorSpec,
         label = "hidden_files_bg"
     )
     val iconTint by animateColorAsState(
         targetValue = if (showHidden) colors.ink else colors.text,
-        animationSpec = tween(180),
+        animationSpec = if (reduced) snap() else ExpressiveMotion.EffectsColorSpec,
         label = "hidden_files_tint"
     )
     CookieIconButton(
@@ -517,27 +1305,40 @@ fun ExpressiveSwitch(
     enabled: Boolean = true
 ) {
     val colors = ExpressiveTheme.colors
+    val reduced = ExpressiveMotion.isReducedMotion()
+    val interactionSource = remember { MutableInteractionSource() }
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 24.dp else 0.dp,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
+        animationSpec = if (reduced) snap() else ExpressiveMotion.DpSpringSpec,
         label = "switch_knob"
     )
     val trackColor by animateColorAsState(
         targetValue = if (checked) colors.accent else colors.insetCard,
-        animationSpec = tween(200),
+        animationSpec = if (reduced) snap() else ExpressiveMotion.EffectsColorSpec,
         label = "switch_track"
     )
-    val knobColor = if (checked) colors.ink else colors.muted
+    val knobColor by animateColorAsState(
+        targetValue = if (checked) colors.ink else colors.muted,
+        animationSpec = if (reduced) snap() else ExpressiveMotion.EffectsColorSpec,
+        label = "switch_knob_color"
+    )
 
+    val trackShape = RoundedCornerShape(17.dp)
     Box(
         modifier = modifier
             .width(58.dp)
             .height(34.dp)
+            .pressScale(pressedScale = 0.94f, interactionSource = interactionSource)
             .alpha(if (enabled) 1f else 0.45f)
-            .clip(RoundedCornerShape(17.dp))
+            .clip(trackShape)
             .background(trackColor)
+            .border(
+                width = if (checked) 0.dp else 1.dp,
+                color = if (checked) Color.Transparent else colors.line.copy(alpha = (colors.lineAlpha * 1.4f).coerceIn(0f, 0.45f)),
+                shape = trackShape
+            )
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null,
                 enabled = enabled,
                 onClick = { onCheckedChange(!checked) }
@@ -620,7 +1421,7 @@ fun ExpressiveChip(
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val bgColor by animateColorAsState(
-        targetValue = if (selected) colors.accent else colors.card,
+        targetValue = if (selected) colors.accent else colors.container,
         animationSpec = if (reduced) snap() else ExpressiveMotion.EffectsColorSpec,
         label = "chip_bg"
     )
@@ -646,10 +1447,15 @@ fun ExpressiveChip(
 
     Row(
         modifier = modifier
-            .height(38.dp)
+            .height(40.dp)
             .pressScale(pressedScale = 0.95f, interactionSource = interactionSource)
             .clip(chipShape)
             .background(bgColor)
+            .border(
+                width = if (selected) 0.dp else 1.dp,
+                color = if (selected) Color.Transparent else colors.line.copy(alpha = colors.lineAlpha),
+                shape = chipShape
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -1329,248 +2135,406 @@ fun formatFileMeta(file: FileItem): String {
     }
 }
 
-@Composable
-private fun BlurredFolderColorBackdrop(
-    folderAccent: Color,
-    cardColor: Color,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier) {
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    folderAccent.copy(alpha = 0.34f),
-                    folderAccent.copy(alpha = 0.16f)
-                )
-            )
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    folderAccent.copy(alpha = 0.68f),
-                    folderAccent.copy(alpha = 0.28f),
-                    Color.Transparent
-                ),
-                center = Offset(size.width * 0.38f, size.height * 0.44f),
-                radius = size.maxDimension * 0.80f
-            )
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    folderAccent.copy(alpha = 0.46f),
-                    Color.Transparent
-                ),
-                center = Offset(size.width * 0.80f, size.height * 0.28f),
-                radius = size.maxDimension * 0.65f
-            )
-        )
-        drawRect(
-            brush = Brush.verticalGradient(
-                0.72f to Color.Transparent,
-                1.0f to cardColor.copy(alpha = 0.38f)
-            )
-        )
-    }
-}
+/**
+ * Custom notched folder silhouette with a top-left folder tab ear and smooth diagonal slope.
+ */
+private class FolderTabOutlineShape(
+    private val topStartDp: Float = 16f,
+    private val topEndDp: Float = 22f,
+    private val bottomEndDp: Float = 22f,
+    private val bottomStartDp: Float = 22f,
+    private val tabHeightDp: Float = 11f,
+    private val tabWidthFraction: Float = 0.46f
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density
+    ): Outline {
+        if (size.width <= 0f || size.height <= 0f) {
+            return Outline.Rectangle(androidx.compose.ui.geometry.Rect.Zero)
+        }
+        val d = density.density
+        val w = size.width
+        val h = size.height
+        val th = (tabHeightDp * d).coerceIn(0f, h * 0.22f)
+        val rTS = (topStartDp * d).coerceIn(0f, minOf(w * 0.24f, h * 0.35f))
+        val rTE = (topEndDp * d).coerceIn(0f, minOf(w * 0.28f, (h - th) * 0.45f))
+        val rBE = (bottomEndDp * d).coerceIn(0f, minOf(w * 0.45f, (h - th) * 0.45f))
+        val rBS = (bottomStartDp * d).coerceIn(0f, minOf(w * 0.45f, (h - th) * 0.45f))
 
-@Composable
-private fun FolderTabTopBackdrop(
-    folderAccent: Color,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier) {
-        val tabWidth = size.width * 0.44f
-        val slopeWidth = size.width * 0.11f
-        val tabTop = 0f
-        val bodyTop = size.height * 0.22f
+        val tabEnd = (w * tabWidthFraction).coerceAtLeast(rTS + 8f * d).coerceAtMost(w - rTE - 14f * d)
+        val slopeEnd = (tabEnd + th * 1.15f).coerceAtMost(w - rTE - 2f * d)
+        val earR = (4f * d).coerceAtMost(((tabEnd - rTS) * 0.4f).coerceAtLeast(0f))
+
         val path = Path().apply {
-            moveTo(0f, size.height)
-            lineTo(0f, tabTop)
-            lineTo(tabWidth, tabTop)
-            lineTo(tabWidth + slopeWidth, bodyTop)
-            lineTo(size.width, bodyTop)
-            lineTo(size.width, size.height)
+            moveTo(0f, rTS)
+            quadraticTo(0f, 0f, rTS, 0f)
+            lineTo((tabEnd - earR).coerceAtLeast(rTS), 0f)
+            quadraticTo(tabEnd, 0f, tabEnd + earR * 0.55f, th * 0.36f)
+            lineTo((slopeEnd - earR * 0.55f).coerceAtLeast(tabEnd), th * 0.72f)
+            quadraticTo(slopeEnd, th, (slopeEnd + earR).coerceAtMost(w - rTE), th)
+            lineTo(w - rTE, th)
+            quadraticTo(w, th, w, th + rTE)
+            lineTo(w, h - rBE)
+            quadraticTo(w, h, w - rBE, h)
+            lineTo(rBS, h)
+            quadraticTo(0f, h, 0f, h - rBS)
             close()
         }
-        drawPath(
-            path = path,
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    folderAccent.copy(alpha = 0.46f),
-                    folderAccent.copy(alpha = 0.24f)
-                )
-            )
-        )
-        drawLine(
-            color = folderAccent.copy(alpha = 0.55f),
-            start = Offset(0f, size.height - 1f),
-            end = Offset(size.width, size.height - 1f),
-            strokeWidth = 1.5f
-        )
+        return Outline.Generic(path)
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is FolderTabOutlineShape) return false
+        return topStartDp == other.topStartDp &&
+            topEndDp == other.topEndDp &&
+            bottomEndDp == other.bottomEndDp &&
+            bottomStartDp == other.bottomStartDp &&
+            tabHeightDp == other.tabHeightDp &&
+            tabWidthFraction == other.tabWidthFraction
+    }
+
+    override fun hashCode(): Int {
+        var result = topStartDp.hashCode()
+        result = 31 * result + topEndDp.hashCode()
+        result = 31 * result + bottomEndDp.hashCode()
+        result = 31 * result + bottomStartDp.hashCode()
+        result = 31 * result + tabHeightDp.hashCode()
+        result = 31 * result + tabWidthFraction.hashCode()
+        return result
     }
 }
 
-@Composable
-private fun FullGlowCardBackdrop(
-    folderAccent: Color,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier) {
-        drawRect(
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    folderAccent.copy(alpha = 0.30f),
-                    folderAccent.copy(alpha = 0.10f)
-                ),
-                start = Offset.Zero,
-                end = Offset(size.width, size.height)
-            )
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    folderAccent.copy(alpha = 0.34f),
-                    Color.Transparent
-                ),
-                center = Offset(size.width * 0.24f, size.height * 0.28f),
-                radius = size.maxDimension * 0.65f
-            )
-        )
-    }
+@Immutable
+private data class FolderCardVisuals(
+    val cardBrush: Brush,
+    val headerBrush: Brush? = null,
+    val splitDividerColor: Color = Color.Transparent,
+    val borderColor: Color,
+    val badgeBg: Color,
+    val badgeBorder: Color,
+    val iconTint: Color,
+    val titleColor: Color,
+    val metaColor: Color,
+    val sizeColor: Color,
+    val useSizePill: Boolean = false,
+    val sizePillBg: Color = Color.Transparent,
+    val sizePillBorder: Color = Color.Transparent,
+    val gaugeBrush: Brush? = null,
+    val gaugeEdgeColor: Color = Color.Transparent,
+    val isStackedPaper: Boolean = false,
+    val backSheetColor: Color = Color.Transparent,
+    val midSheetColor: Color = Color.Transparent
+)
+
+private fun folderCapacityFraction(sizeBytes: Long): Float {
+    if (sizeBytes <= 0L) return 0f
+    return ((kotlin.math.log10(sizeBytes.toDouble()) - 3.5) / 7.2).toFloat().coerceIn(0.08f, 0.90f)
 }
 
+private fun isFolderNonEmpty(file: FileItem, stats: FolderMetaStats): Boolean =
+    (stats.filesCount ?: 0) + (stats.foldersCount ?: 0) > 0 ||
+        stats.sizeBytes > 0L ||
+        (file.folderItemCount ?: 0) > 0
+
 @Composable
-private fun FolderStyleMediaArea(
+private fun rememberFolderCardVisuals(
     style: FolderContainerStyle,
-    folderName: String,
     folderAccent: Color,
-    folderIconSize: Dp,
-    isGridMode: Boolean,
-    modifier: Modifier = Modifier
-) {
+    isSelected: Boolean,
+    hasStorageContent: Boolean = true
+): FolderCardVisuals {
     val colors = ExpressiveTheme.colors
-    val iconTint = lerp(folderAccent, colors.text, 0.36f)
-    Box(modifier = modifier) {
-        when (style) {
-            FolderContainerStyle.BLURRED -> {
-                BlurredFolderColorBackdrop(
-                    folderAccent = folderAccent,
-                    cardColor = colors.card,
-                    modifier = Modifier.fillMaxSize()
+    val isLight = colors.bg.luminance() > 0.5f
+
+    return when (style) {
+        FolderContainerStyle.TONAL_SURFACE -> {
+            val border = if (isSelected) colors.accent else colors.line.copy(alpha = colors.lineAlpha)
+            FolderCardVisuals(
+                cardBrush = SolidColor(colors.card),
+                borderColor = border,
+                badgeBg = if (isLight) folderAccent else folderAccent.copy(alpha = 0.20f),
+                badgeBorder = Color.Transparent,
+                iconTint = if (isLight) ExpressiveTokens.OnPastel else folderAccent,
+                titleColor = colors.text,
+                metaColor = colors.muted,
+                sizeColor = colors.muted.copy(alpha = 0.85f)
+            )
+        }
+        FolderContainerStyle.FOLDER_TAB -> {
+            val topBg = lerp(colors.card, colors.accent, if (isLight) 0.14f else 0.12f)
+            val bottomBg = lerp(colors.card, colors.bg, if (isLight) 0.04f else 0.12f)
+            val border = if (isSelected) {
+                colors.accent
+            } else {
+                lerp(colors.line, colors.accent, 0.35f).copy(alpha = if (isLight) 0.22f else 0.24f)
+            }
+            FolderCardVisuals(
+                cardBrush = Brush.verticalGradient(listOf(topBg, bottomBg)),
+                borderColor = border,
+                badgeBg = if (isLight) colors.accent else lerp(colors.card, colors.accent, 0.28f),
+                badgeBorder = Color.Transparent,
+                iconTint = if (isLight) colors.ink else colors.accent,
+                titleColor = colors.text,
+                metaColor = colors.muted,
+                sizeColor = lerp(colors.muted, colors.accent, 0.55f)
+            )
+        }
+        FolderContainerStyle.FROSTED_GLASS -> {
+            val topGlass = lerp(colors.container, colors.card, 0.45f).copy(alpha = if (isLight) 0.72f else 0.58f)
+            val bottomGlass = lerp(colors.bg, colors.card, 0.38f).copy(alpha = if (isLight) 0.66f else 0.50f)
+            val border = if (isSelected) {
+                colors.accent
+            } else {
+                lerp(colors.line, colors.accent, 0.35f).copy(alpha = if (isLight) 0.24f else 0.22f)
+            }
+            FolderCardVisuals(
+                cardBrush = Brush.verticalGradient(listOf(topGlass, bottomGlass)),
+                borderColor = border,
+                badgeBg = if (isLight) colors.accent.copy(alpha = 0.22f) else folderAccent.copy(alpha = 0.16f),
+                badgeBorder = colors.line.copy(alpha = if (isLight) 0.14f else 0.12f),
+                iconTint = if (isLight) ExpressiveTokens.OnPastel else folderAccent,
+                titleColor = colors.text,
+                metaColor = colors.muted,
+                sizeColor = colors.text.copy(alpha = 0.90f),
+                useSizePill = true,
+                sizePillBg = if (isLight) colors.insetCard.copy(alpha = 0.78f) else colors.bg.copy(alpha = 0.65f)
+            )
+        }
+        FolderContainerStyle.DARK_TINTED -> {
+            if (isLight) {
+                FolderCardVisuals(
+                    cardBrush = SolidColor(folderAccent),
+                    borderColor = if (isSelected) colors.accent else ExpressiveTokens.OnPastel.copy(alpha = 0.10f),
+                    badgeBg = ExpressiveTokens.OnPastel,
+                    badgeBorder = Color.Transparent,
+                    iconTint = folderAccent,
+                    titleColor = ExpressiveTokens.OnPastel,
+                    metaColor = ExpressiveTokens.OnPastel.copy(alpha = 0.78f),
+                    sizeColor = ExpressiveTokens.OnPastel.copy(alpha = 0.78f)
                 )
-                Icon(
-                    imageVector = Icons.Rounded.Folder,
-                    contentDescription = folderName,
-                    tint = iconTint,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(folderIconSize)
+            } else {
+                val tintedBg = lerp(colors.bg, folderAccent, if (colors.isPureBlack) 0.15f else 0.17f)
+                val border = if (isSelected) colors.accent else folderAccent.copy(alpha = 0.26f)
+                FolderCardVisuals(
+                    cardBrush = SolidColor(tintedBg),
+                    borderColor = border,
+                    badgeBg = folderAccent.copy(alpha = 0.19f),
+                    badgeBorder = Color.Transparent,
+                    iconTint = folderAccent,
+                    titleColor = colors.text,
+                    metaColor = lerp(colors.muted, folderAccent, 0.45f),
+                    sizeColor = lerp(colors.muted, folderAccent, 0.45f)
                 )
-            }
-            FolderContainerStyle.FROSTED_GLASS -> {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                folderAccent.copy(alpha = 0.26f),
-                                folderAccent.copy(alpha = 0.06f)
-                            )
-                        )
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(folderIconSize + 18.dp)
-                        .clip(CircleShape)
-                        .background(colors.card.copy(alpha = 0.78f))
-                        .border(1.dp, folderAccent.copy(alpha = 0.45f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Folder,
-                        contentDescription = folderName,
-                        tint = iconTint,
-                        modifier = Modifier.size(folderIconSize)
-                    )
-                }
-            }
-            FolderContainerStyle.FOLDER_TAB -> {
-                if (isGridMode) {
-                    FolderTabTopBackdrop(
-                        folderAccent = folderAccent,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(folderAccent.copy(alpha = 0.16f))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .width(5.dp)
-                                .fillMaxHeight()
-                                .background(folderAccent.copy(alpha = 0.78f))
-                        )
-                    }
-                }
-                Icon(
-                    imageVector = Icons.Rounded.Folder,
-                    contentDescription = folderName,
-                    tint = iconTint,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(top = if (isGridMode) 6.dp else 0.dp)
-                        .size(folderIconSize)
-                )
-            }
-            FolderContainerStyle.FULL_GLOW -> {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(modifier = Modifier.size(folderIconSize * 2.3f)) {
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    folderAccent.copy(alpha = 0.45f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Rounded.Folder,
-                        contentDescription = folderName,
-                        tint = iconTint,
-                        modifier = Modifier.size(folderIconSize)
-                    )
-                }
-            }
-            FolderContainerStyle.MINIMAL -> {
-                val badgeShape = dynamicRoundShape(10f, 16f)
-                val badgeSize = folderIconSize + 16.dp
-                Box(
-                    modifier = Modifier
-                        .align(if (isGridMode) Alignment.CenterStart else Alignment.Center)
-                        .padding(start = if (isGridMode) 12.dp else 0.dp)
-                        .size(badgeSize)
-                        .clip(badgeShape)
-                        .background(folderAccent.copy(alpha = 0.24f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Folder,
-                        contentDescription = folderName,
-                        tint = iconTint,
-                        modifier = Modifier.size(folderIconSize)
-                    )
-                }
             }
         }
+        FolderContainerStyle.SPLIT_HEADER -> {
+            val headerBg = if (isLight) {
+                lerp(colors.container, colors.accent, 0.10f)
+            } else {
+                lerp(colors.card, colors.accent, 0.11f)
+            }
+            val bodyBg = if (isLight) {
+                lerp(colors.bg, colors.container, 0.42f)
+            } else {
+                lerp(colors.bg, colors.card, 0.45f)
+            }
+            val border = if (isSelected) {
+                colors.accent
+            } else {
+                lerp(colors.line, colors.accent, 0.30f).copy(alpha = if (isLight) 0.20f else 0.22f)
+            }
+            FolderCardVisuals(
+                cardBrush = SolidColor(bodyBg),
+                headerBrush = SolidColor(headerBg),
+                splitDividerColor = lerp(colors.line, colors.accent, 0.25f).copy(alpha = 0.20f),
+                borderColor = border,
+                badgeBg = if (isLight) colors.accent else lerp(colors.card, colors.accent, 0.28f),
+                badgeBorder = Color.Transparent,
+                iconTint = if (isLight) colors.ink else colors.accent,
+                titleColor = colors.text,
+                metaColor = colors.muted,
+                sizeColor = lerp(colors.muted, colors.accent, 0.55f)
+            )
+        }
+        FolderContainerStyle.STORAGE_GAUGE -> {
+            val border = if (isSelected) {
+                colors.accent
+            } else {
+                lerp(colors.line, colors.accent, 0.35f).copy(alpha = if (isLight) 0.20f else 0.20f)
+            }
+            val gaugeBrush = Brush.horizontalGradient(
+                colors = if (isLight) {
+                    listOf(colors.accent.copy(alpha = 0.36f), colors.accent.copy(alpha = 0.16f))
+                } else {
+                    listOf(colors.accent.copy(alpha = 0.24f), colors.accent.copy(alpha = 0.10f))
+                }
+            )
+            FolderCardVisuals(
+                cardBrush = SolidColor(colors.card),
+                borderColor = border,
+                badgeBg = if (isLight) colors.accent else lerp(colors.card, colors.accent, 0.28f),
+                badgeBorder = Color.Transparent,
+                iconTint = if (isLight) colors.ink else colors.accent,
+                titleColor = colors.text,
+                metaColor = colors.muted,
+                sizeColor = if (hasStorageContent) colors.ink else colors.muted,
+                useSizePill = true,
+                sizePillBg = if (hasStorageContent) colors.accent else colors.line.copy(alpha = 0.12f),
+                gaugeBrush = gaugeBrush,
+                gaugeEdgeColor = colors.accent.copy(alpha = 0.28f)
+            )
+        }
+        FolderContainerStyle.STACKED_PAPER -> {
+            val border = if (isSelected) {
+                colors.accent
+            } else {
+                lerp(colors.line, colors.accent, 0.35f).copy(alpha = if (isLight) 0.22f else 0.22f)
+            }
+            val activeBadgeBg = if (isLight) colors.accent else lerp(colors.card, colors.accent, 0.28f)
+            val emptyBadgeBg = colors.insetCard
+            FolderCardVisuals(
+                cardBrush = SolidColor(colors.card),
+                borderColor = border,
+                badgeBg = if (hasStorageContent) activeBadgeBg else emptyBadgeBg,
+                badgeBorder = Color.Transparent,
+                iconTint = if (hasStorageContent) {
+                    if (isLight) colors.ink else colors.accent
+                } else {
+                    colors.muted
+                },
+                titleColor = colors.text,
+                metaColor = colors.muted,
+                sizeColor = lerp(colors.muted, colors.accent, 0.50f),
+                isStackedPaper = true,
+                backSheetColor = lerp(colors.card, colors.accent, if (isLight) 0.26f else 0.22f),
+                midSheetColor = lerp(colors.card, colors.accent, if (isLight) 0.44f else 0.36f)
+            )
+        }
+        FolderContainerStyle.SQUIRCLE_MATRIX -> {
+            val baseBg = lerp(colors.bg, colors.card, if (isLight) 0.55f else 0.65f)
+            val accentBorder = lerp(colors.line, colors.accent, 0.45f).copy(alpha = if (isLight) 0.22f else 0.24f)
+            FolderCardVisuals(
+                cardBrush = SolidColor(baseBg),
+                borderColor = if (isSelected) colors.accent else accentBorder,
+                badgeBg = if (isLight) colors.accent else lerp(colors.card, colors.accent, 0.30f),
+                badgeBorder = Color.Transparent,
+                iconTint = if (isLight) colors.ink else colors.accent,
+                titleColor = colors.text,
+                metaColor = colors.muted,
+                sizeColor = if (isLight) ExpressiveTokens.OnPastel else colors.accent,
+                useSizePill = true,
+                sizePillBg = lerp(colors.card, colors.accent, if (isLight) 0.14f else 0.12f),
+                sizePillBorder = accentBorder
+            )
+        }
+    }
+}
+
+@Composable
+private fun StackedPaperFolderShell(
+    isStacked: Boolean,
+    showSheets: Boolean,
+    backColor: Color,
+    midColor: Color,
+    topPadding: Dp = 8.dp,
+    sheetCornerDp: Dp = 12.dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    if (!isStacked) {
+        Box(modifier = modifier) { content() }
+        return
+    }
+    Box(modifier = modifier.fillMaxWidth()) {
+        if (showSheets) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .height(18.dp)
+                    .clip(RoundedCornerShape(topStart = sheetCornerDp, topEnd = sheetCornerDp))
+                    .background(backColor)
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, start = 6.dp, end = 6.dp)
+                    .height(18.dp)
+                    .clip(RoundedCornerShape(topStart = sheetCornerDp + 2.dp, topEnd = sheetCornerDp + 2.dp))
+                    .background(midColor)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = topPadding)
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.StorageGaugeBackdrop(
+    fillFraction: Float,
+    brush: Brush,
+    edgeColor: Color
+) {
+    if (fillFraction <= 0f) return
+    Box(modifier = Modifier.matchParentSize()) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxHeight()
+                .fillMaxWidth(fillFraction.coerceIn(0.05f, 0.95f))
+                .background(brush)
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(1.dp)
+                    .fillMaxHeight()
+                    .background(edgeColor)
+            )
+        }
+    }
+}
+
+@Composable
+private fun folderCardShape(
+    style: FolderContainerStyle,
+    topStartDp: Float,
+    topEndDp: Float,
+    bottomEndDp: Float,
+    bottomStartDp: Float,
+    tabHeightDp: Float = 11f,
+    tabWidthFraction: Float = 0.48f
+): Shape {
+    val sTS = cornerScale(0)
+    val sTE = cornerScale(1)
+    val sBE = cornerScale(2)
+    val sBS = cornerScale(3)
+    return if (style == FolderContainerStyle.FOLDER_TAB) {
+        FolderTabOutlineShape(
+            topStartDp = (topStartDp * 0.65f) * sTS,
+            topEndDp = topEndDp * sTE,
+            bottomEndDp = bottomEndDp * sBE,
+            bottomStartDp = bottomStartDp * sBS,
+            tabHeightDp = tabHeightDp,
+            tabWidthFraction = tabWidthFraction
+        )
+    } else {
+        RoundedCornerShape(
+            topStart = (topStartDp * sTS).dp,
+            topEnd = (topEndDp * sTE).dp,
+            bottomEnd = (bottomEndDp * sBE).dp,
+            bottomStart = (bottomStartDp * sBS).dp
+        )
     }
 }
 
@@ -1585,83 +2549,229 @@ fun FolderContainerStylePreview(
     modifier: Modifier = Modifier
 ) {
     val colors = ExpressiveTheme.colors
-    val cardShape = dynamicRoundShape(14f, 22f)
-    val baseBg = when (style) {
-        FolderContainerStyle.FROSTED_GLASS -> lerp(colors.card, accentColor, 0.10f)
-        else -> colors.card
-    }
-    val borderColor = when {
-        isSelected -> colors.accent
-        style == FolderContainerStyle.FROSTED_GLASS -> accentColor.copy(alpha = 0.55f)
-        else -> colors.line.copy(alpha = colors.lineAlpha)
-    }
+    val visuals = rememberFolderCardVisuals(
+        style = style,
+        folderAccent = accentColor,
+        isSelected = isSelected,
+        hasStorageContent = true
+    )
+    val cardCorner = if (style == FolderContainerStyle.SQUIRCLE_MATRIX) 24f else 18f
+    val cardShape = folderCardShape(
+        style = style,
+        topStartDp = if (style == FolderContainerStyle.FOLDER_TAB) 14f else cardCorner,
+        topEndDp = cardCorner,
+        bottomEndDp = cardCorner,
+        bottomStartDp = cardCorner,
+        tabHeightDp = 9f,
+        tabWidthFraction = 0.50f
+    )
+    val iconBadgeShape = folderIconShape(style.label)
+    val iconBoxSize = if (style == FolderContainerStyle.SQUIRCLE_MATRIX) 30.dp else 25.dp
 
-    Box(
-        modifier = modifier
-            .size(width = 74.dp, height = 78.dp)
-            .clip(cardShape)
-            .background(baseBg)
-            .border(if (isSelected) 2.dp else 1.dp, borderColor, cardShape)
+    val previewReduced = ExpressiveMotion.isReducedMotion()
+    val previewBorderWidth by animateDpAsState(
+        targetValue = if (isSelected) 2.dp else 1.dp,
+        animationSpec = if (previewReduced) snap() else ExpressiveMotion.DpSpringSpec,
+        label = "folder_preview_border_width"
+    )
+    val previewBorderColor by animateColorAsState(
+        targetValue = visuals.borderColor,
+        animationSpec = if (previewReduced) snap() else ExpressiveMotion.EffectsColorSpec,
+        label = "folder_preview_border_color"
+    )
+
+    StackedPaperFolderShell(
+        isStacked = visuals.isStackedPaper,
+        showSheets = true,
+        backColor = visuals.backSheetColor,
+        midColor = visuals.midSheetColor,
+        topPadding = 7.dp,
+        sheetCornerDp = 10.dp,
+        modifier = modifier.size(width = 84.dp, height = 92.dp)
     ) {
-        if (style == FolderContainerStyle.FULL_GLOW) {
-            FullGlowCardBackdrop(accentColor, Modifier.fillMaxSize())
-        }
-        Column(modifier = Modifier.fillMaxSize()) {
-            val topFractionHeight = if (style == FolderContainerStyle.MINIMAL) 36.dp else 40.dp
-            FolderStyleMediaArea(
-                style = style,
-                folderName = style.label,
-                folderAccent = accentColor,
-                folderIconSize = 15.dp,
-                isGridMode = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(topFractionHeight)
-            )
-            if (style == FolderContainerStyle.BLURRED) {
-                HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = colors.line.copy(alpha = (colors.lineAlpha * 0.7f).coerceIn(0f, 1f))
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(cardShape)
+                .background(visuals.cardBrush)
+                .border(previewBorderWidth, previewBorderColor, cardShape)
+        ) {
+            if (visuals.gaugeBrush != null) {
+                StorageGaugeBackdrop(
+                    fillFraction = 0.65f,
+                    brush = visuals.gaugeBrush,
+                    edgeColor = visuals.gaugeEdgeColor
                 )
             }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Box(
+
+            if (visuals.headerBrush != null) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(visuals.headerBrush)
+                            .padding(horizontal = 9.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(iconBoxSize)
+                                .clip(iconBadgeShape)
+                                .background(visuals.badgeBg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Folder,
+                                contentDescription = null,
+                                tint = visuals.iconTint,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        if (isSelected) {
+                            Box(
+                                modifier = Modifier
+                                    .size(15.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.accent),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Selected",
+                                    tint = colors.ink,
+                                    modifier = Modifier.size(9.dp)
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(thickness = 1.dp, color = visuals.splitDividerColor)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 9.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.78f)
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(visuals.titleColor.copy(alpha = 0.80f))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.52f)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(visuals.metaColor.copy(alpha = 0.58f))
+                        )
+                    }
+                }
+            } else {
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth(0.75f)
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(colors.text.copy(alpha = 0.55f))
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.50f)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(colors.muted.copy(alpha = 0.5f))
-                )
-            }
-        }
-        if (isSelected) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(5.dp)
-                    .size(16.dp)
-                    .clip(CircleShape)
-                    .background(colors.accent),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = "Selected",
-                    tint = colors.ink,
-                    modifier = Modifier.size(10.dp)
-                )
+                        .fillMaxSize()
+                        .padding(
+                            start = 9.dp,
+                            end = 9.dp,
+                            top = if (style == FolderContainerStyle.FOLDER_TAB) 15.dp else 9.dp,
+                            bottom = 8.dp
+                        ),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(iconBoxSize)
+                                .clip(iconBadgeShape)
+                                .background(visuals.badgeBg)
+                                .then(
+                                    if (visuals.badgeBorder != Color.Transparent) {
+                                        Modifier.border(0.75.dp, visuals.badgeBorder, iconBadgeShape)
+                                    } else Modifier
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Folder,
+                                contentDescription = null,
+                                tint = visuals.iconTint,
+                                modifier = Modifier.size(if (style == FolderContainerStyle.SQUIRCLE_MATRIX) 16.dp else 14.dp)
+                            )
+                        }
+
+                        if (isSelected) {
+                            Box(
+                                modifier = Modifier
+                                    .size(15.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.accent),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Selected",
+                                    tint = colors.ink,
+                                    modifier = Modifier.size(9.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(3.5.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.78f)
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(visuals.titleColor.copy(alpha = 0.80f))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.52f)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(visuals.metaColor.copy(alpha = 0.58f))
+                        )
+                        if (visuals.useSizePill) {
+                            Box(
+                                modifier = Modifier
+                                    .width(28.dp)
+                                    .height(8.dp)
+                                    .clip(CircleShape)
+                                    .background(visuals.sizePillBg)
+                                    .then(
+                                        if (visuals.sizePillBorder != Color.Transparent) {
+                                            Modifier.border(0.75.dp, visuals.sizePillBorder, CircleShape)
+                                        } else Modifier
+                                    )
+                                    .padding(horizontal = 4.dp),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.75f)
+                                        .height(3.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(visuals.sizeColor.copy(alpha = 0.78f))
+                                )
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.36f)
+                                    .height(3.5.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(visuals.sizeColor.copy(alpha = 0.55f))
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -1677,19 +2787,16 @@ private fun CardTopOrLeftMediaArea(
     selectedBadgeSize: Dp,
     selectedBadgePadding: Dp,
     apkIconPadding: Dp,
-    folderStyle: FolderContainerStyle = LocalFolderContainerStyle.current,
-    isGridMode: Boolean = true,
     modifier: Modifier = Modifier,
     onFullBleedThumbnailChanged: (Boolean) -> Unit = {}
 ) {
     val colors = ExpressiveTheme.colors
-    val isFolder = file.type == "folder"
     val ext = remember(file.name) {
         file.name.substringAfterLast('.', "").lowercase(Locale.getDefault())
     }
     val isApk = ext in setOf("apk", "xapk", "apks")
     val canShowThumbnail = remember(file.type, file.name, file.path, file.thumbnailLink) {
-        !isFolder && hasThumbnail(file)
+        hasThumbnail(file)
     }
     var thumbnailLoadFailed by remember(file.path, file.thumbnailLink) { mutableStateOf(false) }
     val hasActiveThumbnail = canShowThumbnail && !thumbnailLoadFailed
@@ -1698,26 +2805,15 @@ private fun CardTopOrLeftMediaArea(
         onFullBleedThumbnailChanged(hasActiveThumbnail && !isApk)
     }
 
-    val mediaContainerBg = when {
-        isFolder && (folderStyle == FolderContainerStyle.FULL_GLOW || folderStyle == FolderContainerStyle.MINIMAL || folderStyle == FolderContainerStyle.FROSTED_GLASS) -> Color.Transparent
-        isFolder -> colors.insetCard.copy(alpha = 0.4f)
-        else -> colors.insetCard
+    val filePastel = remember(file.name) {
+        ExpressiveTokens.categoryPastel(fileCategoryForName(file.name))
     }
+    val mediaContainerBg = if (!hasActiveThumbnail) filePastel else colors.insetCard
 
     Box(
         modifier = modifier.background(mediaContainerBg)
     ) {
-        if (isFolder) {
-            val folderAccent = com.ripple.filemanager.ui.getFolderAccent(file.name)
-            FolderStyleMediaArea(
-                style = folderStyle,
-                folderName = file.name,
-                folderAccent = folderAccent,
-                folderIconSize = folderIconSize,
-                isGridMode = isGridMode,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else if (hasActiveThumbnail) {
+        if (hasActiveThumbnail) {
             val context = LocalContext.current
             val isVideo = file.type == "video" || ext in setOf("mp4", "mkv", "mov", "webm", "avi", "3gp", "ts", "m4v")
             val model = remember(file.path, file.thumbnailLink) {
@@ -1764,25 +2860,33 @@ private fun CardTopOrLeftMediaArea(
             }
         }
 
-        if (!isFolder && !hasActiveThumbnail) {
+        if (!hasActiveThumbnail) {
             val pastel = remember(file.name) {
                 ExpressiveTokens.categoryPastel(fileCategoryForName(file.name))
             }
             CookieIcon(
                 icon = fileIconForFile(file.type, ext),
-                bgColor = pastel,
-                iconTint = ExpressiveTokens.OnPastel,
+                bgColor = ExpressiveTokens.OnPastel,
+                iconTint = pastel,
                 size = fileFallbackIconSize,
                 lobes = cookieLobesForName(file.name),
-                modifier = Modifier.align(Alignment.Center)
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 14.dp)
             )
         }
 
-        if (isSelected) {
+        val reduced = ExpressiveMotion.isReducedMotion()
+        AnimatedVisibility(
+            visible = isSelected,
+            enter = ExpressiveMotion.popEnter(reduced),
+            exit = ExpressiveMotion.popExit(reduced),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(selectedBadgePadding)
+        ) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(selectedBadgePadding)
                     .size(selectedBadgeSize)
                     .clip(CircleShape)
                     .background(colors.accent),
@@ -1807,6 +2911,285 @@ private fun CardTopOrLeftMediaArea(
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
+private fun ExpressiveFolderStyledGridCard(
+    file: FileItem,
+    isSelected: Boolean,
+    onSelect: () -> Unit,
+    onClick: () -> Unit,
+    onMenuClick: () -> Unit,
+    columns: Int,
+    modifier: Modifier = Modifier
+) {
+    val colors = ExpressiveTheme.colors
+    val style = LocalFolderContainerStyle.current
+    val activeQuery = LocalSearchQuery.current
+    val folderAccent = com.ripple.filemanager.ui.getFolderAccent(file.name)
+    val stats = rememberFolderStats(file)
+    val nonEmpty = isFolderNonEmpty(file, stats)
+    val hasGaugeContent = stats.sizeBytes > 0L
+    val hasStyleContent = if (style == FolderContainerStyle.STORAGE_GAUGE) hasGaugeContent else nonEmpty
+    val visuals = rememberFolderCardVisuals(
+        style = style,
+        folderAccent = folderAccent,
+        isSelected = isSelected,
+        hasStorageContent = hasStyleContent
+    )
+    val sizeScale = LocalGridCardScale.current.coerceIn(0.70f, 1.35f)
+    val bigBase = when {
+        style == FolderContainerStyle.SQUIRCLE_MATRIX -> when { columns >= 4 -> 16f; columns == 3 -> 22f; else -> 28f }
+        columns >= 4 -> 14f
+        columns == 3 -> 20f
+        else -> 24f
+    }
+    val tabExtraTop = if (style == FolderContainerStyle.FOLDER_TAB) {
+        when { columns >= 4 -> 7.dp; columns == 3 -> 9.dp; else -> 11.dp }
+    } else 0.dp
+    val cardShape = folderCardShape(
+        style = style,
+        topStartDp = bigBase,
+        topEndDp = bigBase,
+        bottomEndDp = bigBase,
+        bottomStartDp = bigBase,
+        tabHeightDp = when { columns >= 4 -> 7f; columns == 3 -> 9f; else -> 11f }
+    )
+    val chipShape = folderIconShape(file.name)
+
+    val isSquircle = style == FolderContainerStyle.SQUIRCLE_MATRIX
+    val badgeSize = (when {
+        isSquircle -> when { columns >= 4 -> 32f; columns == 3 -> 40f; else -> 48f }
+        columns >= 4 -> 28f
+        columns == 3 -> 34f
+        else -> 40f
+    } * sizeScale).dp
+    val iconSize = (when {
+        isSquircle -> when { columns >= 4 -> 16f; columns == 3 -> 19f; else -> 23f }
+        columns >= 4 -> 15f
+        columns == 3 -> 17f
+        else -> 20f
+    } * sizeScale).dp
+    val padH = when { columns >= 4 -> 8.dp; columns == 3 -> 11.dp; else -> 14.dp }
+    val padV = when { columns >= 4 -> 8.dp; columns == 3 -> 10.dp; else -> 13.dp }
+    val gapTopToText = (when {
+        isSquircle -> when { columns >= 4 -> 6f; columns == 3 -> 9f; else -> 12f }
+        columns >= 4 -> 8f
+        columns == 3 -> 11f
+        else -> 14f
+    } * sizeScale).dp
+    val titleFontSize = when { columns >= 4 -> 11.sp; columns == 3 -> 12.sp; else -> 13.5.sp }
+    val metaFontSize = when { columns >= 4 -> 9.5.sp; columns == 3 -> 10.sp; else -> 11.sp }
+
+    val reduced = ExpressiveMotion.isReducedMotion()
+    val borderWidth by animateDpAsState(
+        targetValue = if (isSelected) 2.dp else 1.dp,
+        animationSpec = if (reduced) snap() else ExpressiveMotion.FastDpTween,
+        label = "folder_grid_border_w"
+    )
+    val interactionSource = remember { MutableInteractionSource() }
+    val cardAlpha = (if (file.isHidden) 0.55f else 1f) * if (visuals.isStackedPaper && !nonEmpty) 0.88f else 1f
+
+    @Composable
+    fun BadgeAndMenuRow() {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(badgeSize)
+                    .clip(chipShape)
+                    .background(if (isSelected) colors.accent else visuals.badgeBg)
+                    .then(
+                        if (!isSelected && visuals.badgeBorder != Color.Transparent) {
+                            Modifier.border(1.dp, visuals.badgeBorder, chipShape)
+                        } else Modifier
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onSelect
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isSelected) Icons.Default.Check else Icons.Rounded.Folder,
+                    contentDescription = if (isSelected) "Selected" else file.name,
+                    tint = if (isSelected) colors.ink else visuals.iconTint,
+                    modifier = Modifier.size(iconSize)
+                )
+            }
+
+            IconButton(
+                onClick = onMenuClick,
+                modifier = Modifier.size(if (columns >= 4) 22.dp else 28.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MoreVert,
+                    contentDescription = "Menu",
+                    tint = visuals.metaColor.copy(alpha = 0.85f),
+                    modifier = Modifier.size(if (columns >= 4) 14.dp else 16.dp)
+                )
+            }
+        }
+    }
+
+    @Composable
+    fun DetailsColumn() {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val highlightedTitle = remember(file.name, activeQuery, colors.accent) {
+                highlightSearchMatches(file.name, activeQuery, colors.accent.copy(alpha = 0.28f))
+            }
+            Text(
+                text = highlightedTitle,
+                fontFamily = LocalAppFont.current,
+                fontSize = titleFontSize,
+                lineHeight = if (columns >= 4) 14.sp else if (columns == 3) 15.sp else 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = visuals.titleColor,
+                maxLines = if (columns >= 4) 1 else 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (file.isLocked) {
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.Outlined.Lock,
+                    contentDescription = "Locked",
+                    tint = if (style == FolderContainerStyle.DARK_TINTED && colors.bg.luminance() > 0.5f) {
+                        ExpressiveTokens.OnPastel
+                    } else {
+                        colors.accent
+                    },
+                    modifier = Modifier.size(if (columns >= 4) 10.dp else 12.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(2.dp))
+
+        Text(
+            text = stats.countsLabel,
+            fontFamily = LocalAppFont.current,
+            fontSize = metaFontSize,
+            lineHeight = if (columns >= 4) 12.sp else 13.sp,
+            color = visuals.metaColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        if (stats.sizeLabel.isNotEmpty()) {
+            if (visuals.useSizePill) {
+                Spacer(modifier = Modifier.height(5.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(visuals.sizePillBg)
+                        .then(
+                            if (visuals.sizePillBorder != Color.Transparent) {
+                                Modifier.border(1.dp, visuals.sizePillBorder, CircleShape)
+                            } else Modifier
+                        )
+                        .padding(horizontal = if (columns >= 4) 6.dp else 8.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = stats.sizeLabel,
+                        fontFamily = LocalAppFont.current,
+                        fontSize = if (columns >= 4) 8.5.sp else 10.sp,
+                        fontWeight = if (style == FolderContainerStyle.STORAGE_GAUGE && hasGaugeContent) FontWeight.Bold else FontWeight.Medium,
+                        color = visuals.sizeColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.height(1.dp))
+                Text(
+                    text = stats.sizeLabel,
+                    fontFamily = LocalAppFont.current,
+                    fontSize = metaFontSize,
+                    lineHeight = if (columns >= 4) 12.sp else 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = visuals.sizeColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+
+    StackedPaperFolderShell(
+        isStacked = visuals.isStackedPaper,
+        showSheets = nonEmpty,
+        backColor = visuals.backSheetColor,
+        midColor = visuals.midSheetColor,
+        topPadding = if (columns >= 4) 6.dp else 8.dp,
+        sheetCornerDp = if (columns >= 4) 8.dp else 12.dp,
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .pressScale(pressedScale = 0.97f, interactionSource = interactionSource)
+                .alpha(cardAlpha)
+                .clip(cardShape)
+                .background(visuals.cardBrush)
+                .border(width = borderWidth, color = visuals.borderColor, shape = cardShape)
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    onClick = onClick,
+                    onLongClick = onSelect
+                )
+        ) {
+            if (visuals.gaugeBrush != null) {
+                StorageGaugeBackdrop(
+                    fillFraction = folderCapacityFraction(stats.sizeBytes),
+                    brush = visuals.gaugeBrush,
+                    edgeColor = visuals.gaugeEdgeColor
+                )
+            }
+
+            if (visuals.headerBrush != null) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(visuals.headerBrush)
+                            .padding(horizontal = padH, vertical = padV * 0.85f)
+                    ) {
+                        BadgeAndMenuRow()
+                    }
+                    HorizontalDivider(thickness = 1.dp, color = visuals.splitDividerColor)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = padH, vertical = padV * 0.9f)
+                    ) {
+                        DetailsColumn()
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = padH,
+                            end = padH,
+                            top = padV + tabExtraTop,
+                            bottom = padV
+                        )
+                ) {
+                    BadgeAndMenuRow()
+                    Spacer(modifier = Modifier.height(gapTopToText))
+                    DetailsColumn()
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
 fun ExpressiveTwoHalfGridCard(
     file: FileItem,
     isSelected: Boolean,
@@ -1816,25 +3199,34 @@ fun ExpressiveTwoHalfGridCard(
     columns: Int = 2,
     modifier: Modifier = Modifier
 ) {
-    val colors = ExpressiveTheme.colors
-    val isFolder = file.type == "folder"
-    val folderStyle = LocalFolderContainerStyle.current
-    val activeQuery = LocalSearchQuery.current
-    val folderAccent = if (isFolder) com.ripple.filemanager.ui.getFolderAccent(file.name) else colors.accent
-    val sizeScale = LocalGridCardScale.current.coerceIn(0.70f, 1.35f)
-    val baseRadius = when {
-        columns >= 4 -> 16f
-        columns == 3 -> 22f
-        else -> 28f
+    if (file.type == "folder") {
+        ExpressiveFolderStyledGridCard(
+            file = file,
+            isSelected = isSelected,
+            onSelect = onSelect,
+            onClick = onClick,
+            onMenuClick = onMenuClick,
+            columns = columns,
+            modifier = modifier
+        )
+        return
     }
-    val cardShape = dynamicRoundShape(baseRadius)
+    val colors = ExpressiveTheme.colors
+    val activeQuery = LocalSearchQuery.current
+    val sizeScale = LocalGridCardScale.current.coerceIn(0.70f, 1.35f)
+    val sTS = cornerScale(0)
+    val sTE = cornerScale(1)
+    val sBE = cornerScale(2)
+    val sBS = cornerScale(3)
+    val bigBase = when { columns >= 4 -> 14f; columns == 3 -> 22f; else -> 30f }
+    val cardShape = RoundedCornerShape(
+        topStart = (bigBase * sTS).dp,
+        topEnd = (bigBase * sTE).dp,
+        bottomEnd = (bigBase * sBE).dp,
+        bottomStart = (bigBase * sBS).dp
+    )
 
     val topHeight = (when {
-        isFolder && folderStyle == FolderContainerStyle.MINIMAL -> when {
-            columns >= 4 -> 42f
-            columns == 3 -> 48f
-            else -> 54f
-        }
         columns >= 4 -> 52f
         columns == 3 -> 62f
         else -> 72f
@@ -1877,38 +3269,48 @@ fun ExpressiveTwoHalfGridCard(
 
     var hasFullBleedThumbnail by remember(file.path, file.thumbnailLink) { mutableStateOf(false) }
 
-    val cardBg = when {
-        isFolder && folderStyle == FolderContainerStyle.FROSTED_GLASS -> lerp(colors.card, folderAccent, 0.08f)
-        else -> colors.card
-    }
-    val cardBorderColor = when {
-        isSelected -> colors.accent
-        isFolder && folderStyle == FolderContainerStyle.FROSTED_GLASS -> folderAccent.copy(alpha = 0.55f)
-        else -> colors.line.copy(alpha = colors.lineAlpha)
-    }
+    val pastelTile = !hasThumbnail(file)
+    val tilePastel = ExpressiveTokens.categoryPastel(fileCategoryForName(file.name))
+    val titleColor = if (pastelTile) ExpressiveTokens.OnPastel else colors.text
+    val metaColor = if (pastelTile) ExpressiveTokens.OnPastel.copy(alpha = 0.78f) else colors.muted
+
+    val cardBg = if (pastelTile) tilePastel else colors.card
+    val reduced = ExpressiveMotion.isReducedMotion()
+    val cardBorderColor by animateColorAsState(
+        targetValue = when {
+            isSelected -> colors.accent
+            pastelTile -> Color.Transparent
+            else -> colors.line.copy(alpha = colors.lineAlpha)
+        },
+        animationSpec = if (reduced) snap() else ExpressiveMotion.EffectsColorSpec,
+        label = "grid_card_border"
+    )
+    val borderWidth by animateDpAsState(
+        targetValue = if (isSelected) 2.dp else 1.dp,
+        animationSpec = if (reduced) snap() else ExpressiveMotion.FastDpTween,
+        label = "grid_card_border_w"
+    )
+    val cardInteractionSource = remember { MutableInteractionSource() }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .pressScale(pressedScale = 0.97f, interactionSource = cardInteractionSource)
             .alpha(if (file.isHidden) 0.55f else 1f)
             .clip(cardShape)
             .background(cardBg)
             .border(
-                width = if (isSelected) 2.dp else 1.dp,
+                width = borderWidth,
                 color = cardBorderColor,
                 shape = cardShape
             )
             .combinedClickable(
+                interactionSource = cardInteractionSource,
+                indication = LocalIndication.current,
                 onClick = onClick,
                 onLongClick = onSelect
             )
     ) {
-        if (isFolder && folderStyle == FolderContainerStyle.FULL_GLOW) {
-            FullGlowCardBackdrop(
-                folderAccent = folderAccent,
-                modifier = Modifier.matchParentSize()
-            )
-        }
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
@@ -1924,8 +3326,6 @@ fun ExpressiveTwoHalfGridCard(
                     selectedBadgeSize = if (columns >= 4) 18.dp else 22.dp,
                     selectedBadgePadding = if (columns >= 4) 5.dp else 7.dp,
                     apkIconPadding = if (columns >= 4) 7.dp else 10.dp,
-                    folderStyle = folderStyle,
-                    isGridMode = true,
                     modifier = Modifier.fillMaxSize(),
                     onFullBleedThumbnailChanged = { hasFullBleedThumbnail = it }
                 )
@@ -1959,21 +3359,19 @@ fun ExpressiveTwoHalfGridCard(
                         Icon(
                             imageVector = Icons.Default.MoreVert,
                             contentDescription = "Menu",
-                            tint = colors.text.copy(alpha = 0.72f),
+                            tint = if (pastelTile) ExpressiveTokens.OnPastel.copy(alpha = 0.72f) else colors.text.copy(alpha = 0.72f),
                             modifier = Modifier.size(if (columns >= 4) 14.dp else 16.dp)
                         )
                     }
                 }
             }
 
-            if (!isFolder || folderStyle == FolderContainerStyle.BLURRED) {
-                HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = colors.line.copy(alpha = (colors.lineAlpha * 0.7f).coerceIn(0f, 1f))
-                )
-            }
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = colors.line.copy(alpha = (colors.lineAlpha * 0.7f).coerceIn(0f, 1f))
+            )
 
-            // Bottom half: name, item counts/size, and size/date
+            // Bottom half: name, size/date metadata
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1993,8 +3391,8 @@ fun ExpressiveTwoHalfGridCard(
                         fontFamily = LocalAppFont.current,
                         fontSize = titleFontSize,
                         lineHeight = if (columns >= 4) 14.sp else if (columns == 3) 15.sp else 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.text,
+                        fontWeight = FontWeight.Bold,
+                        color = titleColor,
                         maxLines = if (columns >= 4) 1 else 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -2004,71 +3402,293 @@ fun ExpressiveTwoHalfGridCard(
                         Icon(
                             imageVector = Icons.Outlined.Lock,
                             contentDescription = "Locked",
-                            tint = colors.accent,
+                            tint = if (pastelTile) ExpressiveTokens.OnPastel else colors.accent,
                             modifier = Modifier.size(if (columns >= 4) 10.dp else 12.dp)
                         )
                     }
                 }
 
-                if (isFolder) {
-                    val stats = rememberFolderStats(file)
+                val sizeLabel = remember(file.size, file.sizeBytes) {
+                    val raw = file.size
+                    when {
+                        raw.isNotEmpty() && !raw.contains("file") && !raw.contains("item") && raw != "--" && raw != "Unknown" -> raw
+                        file.sizeBytes > 0L -> formatFileSize(file.sizeBytes)
+                        else -> ""
+                    }
+                }
+                val dateLabel = remember(file.lastModified, file.changed) {
+                    formatFileDateTime(file)
+                }
+                if (sizeLabel.isNotEmpty()) {
                     Text(
-                        text = stats.countsLabel,
+                        text = sizeLabel,
                         fontFamily = LocalAppFont.current,
                         fontSize = metaFontSize,
                         lineHeight = if (columns >= 4) 12.sp else 13.sp,
-                        color = colors.muted,
+                        fontWeight = FontWeight.Medium,
+                        color = metaColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+                if (dateLabel.isNotEmpty()) {
+                    Text(
+                        text = dateLabel,
+                        fontFamily = LocalAppFont.current,
+                        fontSize = metaFontSize,
+                        lineHeight = if (columns >= 4) 12.sp else 13.sp,
+                        color = metaColor.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
 
-                    if (stats.sizeLabel.isNotEmpty()) {
-                        Text(
-                            text = stats.sizeLabel,
-                            fontFamily = LocalAppFont.current,
-                            fontSize = metaFontSize,
-                            lineHeight = if (columns >= 4) 12.sp else 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.muted.copy(alpha = 0.9f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                } else {
-                    val sizeLabel = remember(file.size, file.sizeBytes) {
-                        val raw = file.size
-                        when {
-                            raw.isNotEmpty() && !raw.contains("file") && !raw.contains("item") && raw != "--" && raw != "Unknown" -> raw
-                            file.sizeBytes > 0L -> formatFileSize(file.sizeBytes)
-                            else -> ""
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ExpressiveFolderStyledListRow(
+    file: FileItem,
+    isSelected: Boolean,
+    onSelect: () -> Unit,
+    onClick: () -> Unit,
+    onMenuClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = ExpressiveTheme.colors
+    val style = LocalFolderContainerStyle.current
+    val activeQuery = LocalSearchQuery.current
+    val folderAccent = com.ripple.filemanager.ui.getFolderAccent(file.name)
+    val stats = rememberFolderStats(file)
+    val nonEmpty = isFolderNonEmpty(file, stats)
+    val hasGaugeContent = stats.sizeBytes > 0L
+    val hasStyleContent = if (style == FolderContainerStyle.STORAGE_GAUGE) hasGaugeContent else nonEmpty
+    val visuals = rememberFolderCardVisuals(
+        style = style,
+        folderAccent = folderAccent,
+        isSelected = isSelected,
+        hasStorageContent = hasStyleContent
+    )
+    val baseCorner = if (style == FolderContainerStyle.SQUIRCLE_MATRIX) 28f else 22f
+    val rowShape = folderCardShape(
+        style = style,
+        topStartDp = baseCorner,
+        topEndDp = baseCorner,
+        bottomEndDp = baseCorner,
+        bottomStartDp = baseCorner,
+        tabHeightDp = 7f,
+        tabWidthFraction = 0.34f
+    )
+    val chipShape = folderIconShape(file.name)
+    val badgeSize = if (style == FolderContainerStyle.SQUIRCLE_MATRIX) 46.dp else 42.dp
+    val iconSize = if (style == FolderContainerStyle.SQUIRCLE_MATRIX) 23.dp else 21.dp
+
+    val reduced = ExpressiveMotion.isReducedMotion()
+    val borderWidth by animateDpAsState(
+        targetValue = if (isSelected) 2.dp else 1.dp,
+        animationSpec = if (reduced) snap() else ExpressiveMotion.FastDpTween,
+        label = "folder_list_border_w"
+    )
+    val rowInteractionSource = remember { MutableInteractionSource() }
+    val rowAlpha = (if (file.isHidden) 0.55f else 1f) * if (visuals.isStackedPaper && !nonEmpty) 0.88f else 1f
+
+    StackedPaperFolderShell(
+        isStacked = visuals.isStackedPaper,
+        showSheets = nonEmpty,
+        backColor = visuals.backSheetColor,
+        midColor = visuals.midSheetColor,
+        topPadding = 6.dp,
+        sheetCornerDp = 12.dp,
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .pressScale(pressedScale = 0.985f, interactionSource = rowInteractionSource)
+                .alpha(rowAlpha)
+                .clip(rowShape)
+                .background(visuals.cardBrush)
+                .border(width = borderWidth, color = visuals.borderColor, shape = rowShape)
+                .combinedClickable(
+                    interactionSource = rowInteractionSource,
+                    indication = LocalIndication.current,
+                    onClick = onClick,
+                    onLongClick = onSelect
+                )
+        ) {
+            if (visuals.gaugeBrush != null) {
+                StorageGaugeBackdrop(
+                    fillFraction = folderCapacityFraction(stats.sizeBytes),
+                    brush = visuals.gaugeBrush,
+                    edgeColor = visuals.gaugeEdgeColor
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (visuals.headerBrush != null) {
+                    Box(
+                        modifier = Modifier
+                            .width(64.dp)
+                            .fillMaxHeight()
+                            .defaultMinSize(minHeight = 60.dp)
+                            .background(visuals.headerBrush)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onSelect
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(chipShape)
+                                .background(if (isSelected) colors.accent else visuals.badgeBg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isSelected) Icons.Default.Check else Icons.Rounded.Folder,
+                                contentDescription = if (isSelected) "Selected" else file.name,
+                                tint = if (isSelected) colors.ink else visuals.iconTint,
+                                modifier = Modifier.size(19.dp)
+                            )
                         }
                     }
-                    val dateLabel = remember(file.lastModified, file.changed) {
-                        formatFileDateTime(file)
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(visuals.splitDividerColor)
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .padding(
+                                start = 12.dp,
+                                top = if (style == FolderContainerStyle.FOLDER_TAB) 13.dp else 10.dp,
+                                bottom = 10.dp
+                            )
+                            .size(badgeSize)
+                            .clip(chipShape)
+                            .background(if (isSelected) colors.accent else visuals.badgeBg)
+                            .then(
+                                if (!isSelected && visuals.badgeBorder != Color.Transparent) {
+                                    Modifier.border(1.dp, visuals.badgeBorder, chipShape)
+                                } else Modifier
+                            )
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = onSelect
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isSelected) Icons.Default.Check else Icons.Rounded.Folder,
+                            contentDescription = if (isSelected) "Selected" else file.name,
+                            tint = if (isSelected) colors.ink else visuals.iconTint,
+                            modifier = Modifier.size(iconSize)
+                        )
                     }
-                    if (sizeLabel.isNotEmpty()) {
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(
+                            start = 12.dp,
+                            end = 4.dp,
+                            top = if (style == FolderContainerStyle.FOLDER_TAB) 13.dp else 10.dp,
+                            bottom = 10.dp
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val highlightedName = remember(file.name, activeQuery, colors.accent) {
+                            highlightSearchMatches(file.name, activeQuery, colors.accent.copy(alpha = 0.28f))
+                        }
                         Text(
-                            text = sizeLabel,
+                            text = highlightedName,
                             fontFamily = LocalAppFont.current,
-                            fontSize = metaFontSize,
-                            lineHeight = if (columns >= 4) 12.sp else 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.muted,
+                            fontSize = 14.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = visuals.titleColor,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (file.isLocked) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.Outlined.Lock,
+                                contentDescription = "Locked",
+                                tint = if (style == FolderContainerStyle.DARK_TINTED && colors.bg.luminance() > 0.5f) {
+                                    ExpressiveTokens.OnPastel
+                                } else {
+                                    colors.accent
+                                },
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (!visuals.useSizePill && stats.sizeLabel.isNotEmpty()) {
+                                "${stats.countsLabel} · ${stats.sizeLabel}"
+                            } else {
+                                stats.countsLabel
+                            },
+                            fontFamily = LocalAppFont.current,
+                            fontSize = 12.sp,
+                            lineHeight = 15.sp,
+                            color = visuals.metaColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (visuals.useSizePill && stats.sizeLabel.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(visuals.sizePillBg)
+                                    .then(
+                                        if (visuals.sizePillBorder != Color.Transparent) {
+                                            Modifier.border(1.dp, visuals.sizePillBorder, CircleShape)
+                                        } else Modifier
+                                    )
+                                    .padding(horizontal = 7.dp, vertical = 1.5.dp)
+                            ) {
+                                Text(
+                                    text = stats.sizeLabel,
+                                    fontFamily = LocalAppFont.current,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = if (style == FolderContainerStyle.STORAGE_GAUGE && hasGaugeContent) FontWeight.Bold else FontWeight.Medium,
+                                    color = visuals.sizeColor,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
-                    if (dateLabel.isNotEmpty()) {
-                        Text(
-                            text = dateLabel,
-                            fontFamily = LocalAppFont.current,
-                            fontSize = metaFontSize,
-                            lineHeight = if (columns >= 4) 12.sp else 13.sp,
-                            color = colors.muted.copy(alpha = 0.85f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                }
+
+                IconButton(onClick = onMenuClick) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = "Menu",
+                        tint = visuals.metaColor,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
@@ -2076,11 +3696,7 @@ fun ExpressiveTwoHalfGridCard(
 }
 
 /**
- * Shared split list row card with a slightly cut left section:
- * - For folders: blurred accent color backdrop with a small folder icon inside, divider,
- *   and folder name + item counts & size details on the right.
- * - For files: full-bleed thumbnail (or file type icon fallback) on the cut left section,
- *   divider, and file name + size & date details on the right.
+ * Shared list row card for files and styled folder cards.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -2092,53 +3708,64 @@ fun ExpressiveTwoHalfListRow(
     onMenuClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (file.type == "folder") {
+        ExpressiveFolderStyledListRow(
+            file = file,
+            isSelected = isSelected,
+            onSelect = onSelect,
+            onClick = onClick,
+            onMenuClick = onMenuClick,
+            modifier = modifier
+        )
+        return
+    }
     val colors = ExpressiveTheme.colors
-    val isFolder = file.type == "folder"
-    val folderStyle = LocalFolderContainerStyle.current
     val activeQuery = LocalSearchQuery.current
-    val folderAccent = if (isFolder) com.ripple.filemanager.ui.getFolderAccent(file.name) else colors.accent
     val rowShape = dynamicRoundShape(22f)
 
-    val rowBg = when {
-        isSelected -> colors.accent.copy(alpha = 0.14f)
-        isFolder && folderStyle == FolderContainerStyle.FROSTED_GLASS -> lerp(colors.card, folderAccent, 0.08f)
-        else -> colors.card
-    }
-    val rowBorderColor = when {
-        isSelected -> colors.accent
-        isFolder && folderStyle == FolderContainerStyle.FROSTED_GLASS -> folderAccent.copy(alpha = 0.55f)
-        else -> colors.line.copy(alpha = colors.lineAlpha)
-    }
+    val reduced = ExpressiveMotion.isReducedMotion()
+    val rowBg by animateColorAsState(
+        targetValue = if (isSelected) colors.accent.copy(alpha = 0.14f) else colors.card,
+        animationSpec = if (reduced) snap() else ExpressiveMotion.EffectsColorSpec,
+        label = "list_row_bg"
+    )
+    val rowBorderColor by animateColorAsState(
+        targetValue = if (isSelected) colors.accent else colors.line.copy(alpha = colors.lineAlpha),
+        animationSpec = if (reduced) snap() else ExpressiveMotion.EffectsColorSpec,
+        label = "list_row_border"
+    )
+    val borderWidth by animateDpAsState(
+        targetValue = if (isSelected) 2.dp else 1.dp,
+        animationSpec = if (reduced) snap() else ExpressiveMotion.FastDpTween,
+        label = "list_row_border_w"
+    )
+    val rowInteractionSource = remember { MutableInteractionSource() }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .pressScale(pressedScale = 0.985f, interactionSource = rowInteractionSource)
             .alpha(if (file.isHidden) 0.55f else 1f)
             .clip(rowShape)
             .background(rowBg)
             .border(
-                width = if (isSelected) 2.dp else 1.dp,
+                width = borderWidth,
                 color = rowBorderColor,
                 shape = rowShape
             )
             .combinedClickable(
+                interactionSource = rowInteractionSource,
+                indication = LocalIndication.current,
                 onClick = onClick,
                 onLongClick = onSelect
             )
     ) {
-        if (isFolder && folderStyle == FolderContainerStyle.FULL_GLOW) {
-            FullGlowCardBackdrop(
-                folderAccent = folderAccent,
-                modifier = Modifier.matchParentSize()
-            )
-        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Cut left section with blurred folder accent + small folder icon (or file thumbnail)
             Box(
                 modifier = Modifier
                     .width(62.dp)
@@ -2159,21 +3786,16 @@ fun ExpressiveTwoHalfListRow(
                     selectedBadgeSize = 18.dp,
                     selectedBadgePadding = 6.dp,
                     apkIconPadding = 8.dp,
-                    folderStyle = folderStyle,
-                    isGridMode = false,
                     modifier = Modifier.fillMaxSize()
                 )
             }
 
-            if (!isFolder || folderStyle == FolderContainerStyle.BLURRED || folderStyle == FolderContainerStyle.FOLDER_TAB) {
-                // Hairline cutting the left section cleanly from right details
-                Box(
-                    modifier = Modifier
-                        .width(0.5.dp)
-                        .fillMaxHeight()
-                        .background(colors.line.copy(alpha = (colors.lineAlpha * 0.7f).coerceIn(0f, 1f)))
-                )
-            }
+            Box(
+                modifier = Modifier
+                    .width(0.5.dp)
+                    .fillMaxHeight()
+                    .background(colors.line.copy(alpha = (colors.lineAlpha * 0.7f).coerceIn(0f, 1f)))
+            )
 
             Column(
                 modifier = Modifier
@@ -2207,15 +3829,10 @@ fun ExpressiveTwoHalfListRow(
                     }
                 }
 
-                if (isFolder) {
-                    val stats = rememberFolderStats(file)
-                    val folderLine = if (stats.sizeLabel.isNotEmpty()) {
-                        "${stats.countsLabel} · ${stats.sizeLabel}"
-                    } else {
-                        stats.countsLabel
-                    }
+                val meta = formatFileMeta(file)
+                if (meta.isNotEmpty()) {
                     Text(
-                        text = folderLine,
+                        text = meta,
                         fontFamily = LocalAppFont.current,
                         fontSize = 12.sp,
                         lineHeight = 15.sp,
@@ -2223,19 +3840,6 @@ fun ExpressiveTwoHalfListRow(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                } else {
-                    val meta = formatFileMeta(file)
-                    if (meta.isNotEmpty()) {
-                        Text(
-                            text = meta,
-                            fontFamily = LocalAppFont.current,
-                            fontSize = 12.sp,
-                            lineHeight = 15.sp,
-                            color = colors.muted,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
             }
 

@@ -61,7 +61,7 @@ fun ReceivedFilesBottomSheet(
         sheetState = sheetState,
         dragHandle = null,
         containerColor = colors.container,
-        shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+        shape = RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp)
     ) {
         Column(
             modifier = Modifier
@@ -140,7 +140,7 @@ fun ReceivedFilesBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 24.dp)
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(cornerShape(20f))
                         .background(colors.card)
                         .border(1.dp, colors.line, RoundedCornerShape(20.dp))
                         .clickable {
@@ -191,7 +191,7 @@ fun ReceivedFilesBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 24.dp)
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(cornerShape(20f))
                         .background(colors.card)
                         .border(1.dp, colors.line, RoundedCornerShape(20.dp))
                         .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -288,7 +288,7 @@ fun ReceivedFilesBottomSheet(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = cornerShape(24f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.card,
                         contentColor = colors.text
@@ -315,7 +315,7 @@ fun ReceivedFilesBottomSheet(
                     modifier = Modifier
                         .weight(1.4f)
                         .height(48.dp),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = cornerShape(24f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.accent,
                         contentColor = colors.ink

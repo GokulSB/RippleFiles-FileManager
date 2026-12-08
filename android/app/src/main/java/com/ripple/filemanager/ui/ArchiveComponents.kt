@@ -38,6 +38,8 @@ import com.ripple.filemanager.ui.theme.LocalAppFont
 import com.ripple.filemanager.ui.theme.FrauncesFontFamily
 import com.ripple.filemanager.ui.theme.JetBrainsMonoFamily
 import com.ripple.filemanager.ui.theme.ManropeFontFamily
+import com.ripple.filemanager.ui.expressive.cornerShape
+import com.ripple.filemanager.ui.expressive.cornerScale
 
 
 
@@ -171,7 +173,7 @@ fun ArchiveExtractDialog(
         sheetState = sheetState,
         dragHandle = null,
         containerColor = colors.container,
-        shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+        shape = RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp)
     ) {
         Column(
             modifier = Modifier
@@ -204,7 +206,7 @@ fun ArchiveExtractDialog(
                     icon = Icons.Outlined.FolderZip,
                     bgColor = pastel,
                     iconTint = ExpressiveTokens.OnPastel,
-                    size = 46.dp,
+                    size = 60.dp,
                     lobes = 8
                 )
                 Spacer(modifier = Modifier.width(14.dp))
@@ -212,8 +214,9 @@ fun ArchiveExtractDialog(
                     Text(
                         text = archiveName,
                         fontFamily = LocalAppFont.current,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontSize = 22.sp,
+                        letterSpacing = (-0.4).sp,
+                        fontWeight = FontWeight.Bold,
                         color = colors.text,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -230,7 +233,7 @@ fun ArchiveExtractDialog(
                     Text(
                         text = if (itemCount.isNotBlank()) "$itemCount • $formatLabel" else formatLabel,
                         fontFamily = LocalAppFont.current,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Normal,
                         color = colors.muted,
                         maxLines = 1,
@@ -250,8 +253,8 @@ fun ArchiveExtractDialog(
                 Text(
                     text = "Extract Destination",
                     fontFamily = LocalAppFont.current,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
                     color = colors.text
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -263,21 +266,20 @@ fun ArchiveExtractDialog(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(cornerShape(24f))
                             .background(if (isNewFolder) colors.accent else colors.card)
-                            .border(1.dp, if (isNewFolder) colors.accent else colors.line, RoundedCornerShape(12.dp))
                             .clickable {
                                 haptics.tap()
                                 destinationMode = ExtractDestinationMode.NEW_FOLDER
                             }
-                            .padding(vertical = 10.dp, horizontal = 8.dp),
+                            .padding(vertical = 14.dp, horizontal = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "New Folder",
                             fontFamily = LocalAppFont.current,
-                            fontSize = 12.sp,
-                            fontWeight = if (isNewFolder) FontWeight.SemiBold else FontWeight.Normal,
+                            fontSize = 14.sp,
+                            fontWeight = if (isNewFolder) FontWeight.ExtraBold else FontWeight.Medium,
                             color = if (isNewFolder) colors.ink else colors.text
                         )
                     }
@@ -286,21 +288,20 @@ fun ArchiveExtractDialog(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(cornerShape(24f))
                             .background(if (isHere) colors.accent else colors.card)
-                            .border(1.dp, if (isHere) colors.accent else colors.line, RoundedCornerShape(12.dp))
                             .clickable {
                                 haptics.tap()
                                 destinationMode = ExtractDestinationMode.HERE
                             }
-                            .padding(vertical = 10.dp, horizontal = 8.dp),
+                            .padding(vertical = 14.dp, horizontal = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "Extract Here",
                             fontFamily = LocalAppFont.current,
-                            fontSize = 12.sp,
-                            fontWeight = if (isHere) FontWeight.SemiBold else FontWeight.Normal,
+                            fontSize = 14.sp,
+                            fontWeight = if (isHere) FontWeight.ExtraBold else FontWeight.Medium,
                             color = if (isHere) colors.ink else colors.text
                         )
                     }
@@ -309,21 +310,20 @@ fun ArchiveExtractDialog(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(cornerShape(24f))
                             .background(if (isChoose) colors.accent else colors.card)
-                            .border(1.dp, if (isChoose) colors.accent else colors.line, RoundedCornerShape(12.dp))
                             .clickable {
                                 haptics.tap()
                                 destinationMode = ExtractDestinationMode.CHOOSE_FOLDER
                             }
-                            .padding(vertical = 10.dp, horizontal = 8.dp),
+                            .padding(vertical = 14.dp, horizontal = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "Choose…",
                             fontFamily = LocalAppFont.current,
-                            fontSize = 12.sp,
-                            fontWeight = if (isChoose) FontWeight.SemiBold else FontWeight.Normal,
+                            fontSize = 14.sp,
+                            fontWeight = if (isChoose) FontWeight.ExtraBold else FontWeight.Medium,
                             color = if (isChoose) colors.ink else colors.text
                         )
                     }
@@ -416,9 +416,9 @@ fun ArchiveExtractDialog(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(60.dp)
                     .padding(horizontal = 24.dp),
-                shape = RoundedCornerShape(24.dp),
+                shape = cornerShape(30f),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.accent,
                     contentColor = colors.ink
@@ -429,8 +429,8 @@ fun ArchiveExtractDialog(
                 Text(
                     text = "Extract Now",
                     fontFamily = LocalAppFont.current,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold
                 )
             }
 
@@ -451,16 +451,18 @@ fun ArchiveExtractDialog(
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp),
-                    shape = RoundedCornerShape(22.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.line)
+                        .height(56.dp),
+                    shape = cornerShape(28f),
+                    border = null,
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.card)
                 ) {
                     Icon(Icons.Outlined.Visibility, contentDescription = null, tint = colors.text, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Browse",
                         fontFamily = LocalAppFont.current,
-                        fontSize = 13.sp,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
                         color = colors.text
                     )
                 }
@@ -473,16 +475,18 @@ fun ArchiveExtractDialog(
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp),
-                    shape = RoundedCornerShape(22.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.line)
+                        .height(56.dp),
+                    shape = cornerShape(28f),
+                    border = null,
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.card)
                 ) {
                     Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Delete",
                         fontFamily = LocalAppFont.current,
-                        fontSize = 13.sp,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.error
                     )
                 }

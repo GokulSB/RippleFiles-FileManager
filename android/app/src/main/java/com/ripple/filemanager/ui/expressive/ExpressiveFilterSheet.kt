@@ -258,7 +258,7 @@ fun ExpressiveFileFilterBottomSheet(
 ) {
     val colors = ExpressiveTheme.colors
     val roundness = LocalCornerRoundness.current
-    val sheetRadius = (26f * (roundness * 2f).coerceIn(0f, 1.5f)).dp
+    val sheetRadius = (40f * (roundness * 2f).coerceIn(0f, 1.5f)).dp
     val btnShape = dynamicRoundShape(14f, 20f)
     ModalBottomSheet(
         onDismissRequest = onDismiss,

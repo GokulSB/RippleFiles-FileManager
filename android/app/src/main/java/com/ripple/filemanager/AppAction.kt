@@ -29,6 +29,7 @@ sealed class AppAction {
     data class SetSortMode(val mode: SortMode) : AppAction()
     data class ShowToast(val message: String) : AppAction()
     data class SetShowHiddenFiles(val show: Boolean) : AppAction()
+    data class SetShowRecentFiles(val show: Boolean) : AppAction()
     data class SetHasSeenHideWarning(val seen: Boolean) : AppAction()
     data class ToggleHideFiles(val files: List<FileItem>) : AppAction()
     data class ResolveHideConflict(val resolution: com.ripple.filemanager.data.core.ConflictResolution) : AppAction()
@@ -161,9 +162,21 @@ sealed class AppAction {
     data class SetSubTextScale(val scale: Float) : AppAction()
     data class SetInvertText(val invert: Boolean) : AppAction()
     data class SetCornerRoundness(val roundness: Float) : AppAction()
+    data class SetCornerSettings(
+        val enabled: Boolean,
+        val topStart: Float,
+        val topEnd: Float,
+        val bottomEnd: Float,
+        val bottomStart: Float
+    ) : AppAction()
+    data class SetAutoHideNavBar(val enabled: Boolean) : AppAction()
+    data class SetUiScale(val scale: Float) : AppAction()
+    data class SetFolderIconShape(val shape: com.ripple.filemanager.ui.expressive.FolderIconShape) : AppAction()
     data class SetGridColumns(val columns: Int) : AppAction()
     data class SetGridCardScale(val scale: Float) : AppAction()
     data class SetFolderContainerStyle(val style: com.ripple.filemanager.FolderContainerStyle) : AppAction()
+    data class SetSearchBarStyle(val style: com.ripple.filemanager.SearchBarStyle) : AppAction()
+    data class SetSearchAllStorage(val allStorage: Boolean) : AppAction()
     data class SetListMode(val isList: Boolean) : AppAction()
     data class SetCustomAppName(val name: String) : AppAction()
     data class SetLauncherPreset(val preset: com.ripple.filemanager.data.LauncherPreset) : AppAction()
@@ -189,13 +202,16 @@ sealed class AppAction {
     data class PermanentlyDeleteTrashFiles(val files: List<String>) : AppAction()
     data class SetRecycleBinSettings(val enabled: Boolean, val retentionValue: Int, val retentionUnit: String) : AppAction()
     
-    // File Organiser
+    // File Organiser & On-Device AI Search
     data class SilentInstallApk(val path: String, val downgrade: Boolean, val forceUninstall: Boolean = false) : AppAction()
     data class BatchInstallApks(val paths: List<String>, val downgrade: Boolean, val silent: Boolean, val forceUninstall: Boolean = false) : AppAction()
     data class SetOrganiserPath(val category: String, val path: String) : AppAction()
     object OrganiseDownloads : AppAction()
     object ConfirmOrganiseDownloads : AppAction()
     object CancelOrganiseDownloads : AppAction()
+    data class SetAiSearchSheetVisible(val visible: Boolean) : AppAction()
+    data class RunAiSearch(val prompt: String) : AppAction()
+    object ClearAiSearch : AppAction()
     
     // Viewers
     data class SetViewerPreference(val category: String, val preference: String) : AppAction()

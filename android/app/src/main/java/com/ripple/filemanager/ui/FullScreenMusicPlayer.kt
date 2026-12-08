@@ -2,10 +2,13 @@ package com.ripple.filemanager.ui
 
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -23,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -118,36 +122,53 @@ fun FullScreenMusicPlayer(
                         onAction(AppAction.SetShowFullScreenPlayer(false))
                     },
                     icon = Icons.Default.KeyboardArrowDown,
-                    bgColor = colors.card,
+                    bgColor = colors.container,
                     iconTint = colors.text,
                     description = stringResource(R.string.close_player),
-                    size = 42.dp,
-                    iconSize = 22.dp,
-                    lobes = 8
+                    size = 52.dp,
+                    iconSize = 26.dp,
+                    lobes = 8,
+                    shape = RoundedCornerShape((18f * (cornerRoundness * 2).coerceIn(0f, 2f)).dp)
                 )
 
                 Text(
                     text = stringResource(R.string.now_playing),
                     fontFamily = LocalAppFont.current,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp,
                     color = colors.text,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f)
                 )
 
-                Spacer(modifier = Modifier.size(42.dp))
+                Spacer(modifier = Modifier.size(52.dp))
             }
 
             Spacer(modifier = Modifier.weight(0.5f))
 
             // Large Album Art: Cookie-rounded-square frame matching large surfaces
-            val artShape = getDynamicCornerShape(32f, cornerRoundness)
+            val artScale = (cornerRoundness * 2).coerceIn(0f, 2f)
+            val artShape = RoundedCornerShape(
+                topStart = (48f * artScale).dp,
+                topEnd = (48f * artScale).dp,
+                bottomEnd = (48f * artScale).dp,
+                bottomStart = (14f * artScale).dp
+            )
+            val reduced = ExpressiveMotion.isReducedMotion()
+            val artBreathScale by animateFloatAsState(
+                targetValue = if (state.isAudioPlaying) 1f else 0.94f,
+                animationSpec = if (reduced) snap() else ExpressiveMotion.SpatialDefault,
+                label = "album_art_scale"
+            )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp)
                     .aspectRatio(1f)
+                    .graphicsLayer {
+                        scaleX = artBreathScale
+                        scaleY = artBreathScale
+                    }
                     .shadow(
                         elevation = 14.dp,
                         shape = artShape,
@@ -156,11 +177,6 @@ fun FullScreenMusicPlayer(
                     )
                     .clip(artShape)
                     .background(colors.card)
-                    .border(
-                        width = 1.dp,
-                        color = colors.line.copy(alpha = colors.lineAlpha),
-                        shape = artShape
-                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
@@ -199,7 +215,8 @@ fun FullScreenMusicPlayer(
                     text = state.audioTitle.ifEmpty { stringResource(R.string.now_playing) },
                     fontFamily = LocalAppFont.current,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 22.sp,
+                    fontSize = 26.sp,
+                    letterSpacing = (-0.5).sp,
                     color = colors.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -285,12 +302,13 @@ fun FullScreenMusicPlayer(
                         onAction(AppAction.PlayPreviousAudio)
                     },
                     icon = Icons.Default.SkipPrevious,
-                    bgColor = colors.card,
+                    bgColor = colors.container,
                     iconTint = colors.text,
                     description = stringResource(R.string.previous_track),
-                    size = 58.dp,
-                    iconSize = 28.dp,
-                    lobes = 8
+                    size = 64.dp,
+                    iconSize = 30.dp,
+                    lobes = 8,
+                    shape = com.ripple.filemanager.ui.expressive.roundShape()
                 )
 
                 CookieIconButton(
@@ -302,8 +320,8 @@ fun FullScreenMusicPlayer(
                     bgColor = colors.accent,
                     iconTint = colors.ink,
                     description = if (state.isAudioPlaying) stringResource(R.string.pause) else stringResource(R.string.play),
-                    size = 78.dp,
-                    iconSize = 38.dp,
+                    size = 92.dp,
+                    iconSize = 42.dp,
                     lobes = 10
                 )
 
@@ -313,12 +331,13 @@ fun FullScreenMusicPlayer(
                         onAction(AppAction.PlayNextAudio)
                     },
                     icon = Icons.Default.SkipNext,
-                    bgColor = colors.card,
+                    bgColor = colors.container,
                     iconTint = colors.text,
                     description = stringResource(R.string.next_track),
-                    size = 58.dp,
-                    iconSize = 28.dp,
-                    lobes = 8
+                    size = 64.dp,
+                    iconSize = 30.dp,
+                    lobes = 8,
+                    shape = com.ripple.filemanager.ui.expressive.roundShape()
                 )
             }
 

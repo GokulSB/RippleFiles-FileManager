@@ -9,14 +9,16 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.outlined.Send
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,28 +28,20 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.ripple.filemanager.R
 import com.ripple.filemanager.IconShapeType
-
-import com.ripple.filemanager.ui.theme.OutfitFontFamily
-import com.ripple.filemanager.ui.theme.LocalAppFont
 
 enum class ExpressiveTab(val id: String, val label: String, val icon: ImageVector) {
     HOME("home", "Home", Icons.Outlined.Home),
     BROWSE("browse", "Browse", Icons.Outlined.Folder),
     VAULT("vault", "Vault", Icons.Outlined.Lock),
-    SEND("send", "Send", Icons.AutoMirrored.Outlined.Send)
+    SEND("send", "Share", Icons.AutoMirrored.Outlined.Send)
 }
 
 /**
- * Expressive navigation shell.
- * The bottom navigation bar is removed entirely.
- * Only the FAB button is kept, with a small send FAB stacked directly on top.
- * Morphs into multi-select action bar when selectionMode is active.
+ * Compact Bottom-Right Thumb Cluster navigation pill (138x40dp) paired with
+ * a 40dp circular Create (+) action button.
+ * Morphs into [ExpressiveSelectionBar] when [isSelectionMode] is active.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -94,159 +88,194 @@ fun ExpressiveNavShell(
         modifier = modifier
     ) { selectionActive ->
         if (selectionActive) {
-            ExpressiveSelectionBar(
-                selectedCount = selectedCount,
-                onClearSelection = onClearSelection,
-                onSelectAll = onSelectAll ?: {},
-                onSelectNone = onSelectNone ?: {},
-                onBatchRename = onBatchRename ?: {},
-                onArchive = onArchive,
-                onShare = onShare,
-                onCopy = onCopy,
-                onCut = onMove,
-                onDelete = onDelete,
-                onMoveTo = onMoveTo,
-                onToggleHide = onToggleHide,
-                isAllHidden = isAllHidden
-            )
+            Box(modifier = Modifier.navigationBarsPadding()) {
+                ExpressiveSelectionBar(
+                    selectedCount = selectedCount,
+                    onClearSelection = onClearSelection,
+                    onSelectAll = onSelectAll ?: {},
+                    onSelectNone = onSelectNone ?: {},
+                    onBatchRename = onBatchRename ?: {},
+                    onArchive = onArchive,
+                    onShare = onShare,
+                    onCopy = onCopy,
+                    onCut = onMove,
+                    onDelete = onDelete,
+                    onMoveTo = onMoveTo,
+                    onToggleHide = onToggleHide,
+                    isAllHidden = isAllHidden
+                )
+            }
         } else {
             val colors = ExpressiveTheme.colors
-
-            // ── Main Primary FAB (+) with M3 Expressive Polygon Morph ──
-            val roundness = LocalCornerRoundness.current
             val fabInteractionSource = remember { MutableInteractionSource() }
             val isFabPressed by fabInteractionSource.collectIsPressedAsState()
-            val fabMorph = rememberExpressiveFabMorph(iconShape, roundness)
-            val morphProgress by animateFloatAsState(
-                targetValue = if (isFabExpanded || isFabPressed) 1f else 0f,
-                animationSpec = if (reduced) snap() else ExpressiveMotion.SpatialDefault,
-                label = "fab_morph_progress"
-            )
-            val fabShape = remember(fabMorph, morphProgress) {
-                MorphingPolygonShape(morph = fabMorph, progress = morphProgress)
-            }
-            val fabMaxR = when (iconShape) {
-                IconShapeType.SQUARE -> 8f
-                IconShapeType.ROUNDED_SQUARE -> 24f
-                IconShapeType.IOS -> 26f
-                IconShapeType.ONE_UI -> 28f
-                IconShapeType.CIRCLE, IconShapeType.COOKIE, IconShapeType.AUTO -> 30f
-            }
-            val fabShadowShape = RoundedCornerShape((fabMaxR * roundness.coerceIn(0f, 1f)).dp)
-            val fabRotation by androidx.compose.animation.core.animateFloatAsState(
+
+            val fabRotation by animateFloatAsState(
                 targetValue = if (isFabExpanded) 45f else 0f,
                 animationSpec = if (reduced) snap() else ExpressiveMotion.SpatialDefault,
                 label = "fab_rotation"
             )
-
-            // ── Small Send FAB on Top ──
-            val sendShape = rememberIconShape(type = iconShape, lobes = 8, amplitude = 0.08f, cornerRoundness = roundness)
-            val sendMaxR = when (iconShape) {
-                IconShapeType.SQUARE -> 8f
-                IconShapeType.ROUNDED_SQUARE -> 18f
-                IconShapeType.IOS -> 20f
-                IconShapeType.ONE_UI -> 22f
-                IconShapeType.CIRCLE, IconShapeType.COOKIE, IconShapeType.AUTO -> 22f
-            }
-            val sendShadowShape = RoundedCornerShape((sendMaxR * roundness.coerceIn(0f, 1f)).dp)
-            val sendInteractionSource = remember { MutableInteractionSource() }
-            val isSendActive = activeTab == ExpressiveTab.SEND
-            val sendBg by animateColorAsState(
-                targetValue = if (isSendActive) colors.accent else colors.card,
-                animationSpec = if (reduced) snap() else ExpressiveMotion.EffectsColorSpec,
-                label = "send_fab_bg"
-            )
-            val sendIconTint by animateColorAsState(
-                targetValue = if (isSendActive) colors.ink else colors.accent,
-                animationSpec = if (reduced) snap() else ExpressiveMotion.EffectsColorSpec,
-                label = "send_fab_fg"
+            val fabCornerFactor by animateFloatAsState(
+                targetValue = if (isFabExpanded || isFabPressed) 0.65f else 1f,
+                animationSpec = if (reduced) snap() else ExpressiveMotion.SpatialDefault,
+                label = "fab_corner_factor"
             )
 
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.BottomEnd
+            val scaleTS = cornerScale(0)
+            val scaleTE = cornerScale(1)
+            val scaleBE = cornerScale(2)
+            val scaleBS = cornerScale(3)
+
+            val pillShape = RoundedCornerShape(
+                topStart = (26f * scaleTS).dp,
+                topEnd = (26f * scaleTE).dp,
+                bottomEnd = (26f * scaleBE).dp,
+                bottomStart = (26f * scaleBS).dp
+            )
+            val fabShape = RoundedCornerShape(
+                topStart = (26f * scaleTS * fabCornerFactor).dp,
+                topEnd = (26f * scaleTE * fabCornerFactor).dp,
+                bottomEnd = (26f * scaleBE * fabCornerFactor).dp,
+                bottomStart = (26f * scaleBS * fabCornerFactor).dp
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
+                Row(
                     modifier = Modifier
-                        .padding(end = 16.dp, bottom = 0.dp),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .width(180.dp)
+                        .height(52.dp)
+                        .shadow(
+                            elevation = 6.dp,
+                            shape = pillShape,
+                            ambientColor = Color.Transparent,
+                            spotColor = colors.shadow.copy(alpha = 0.28f)
+                        )
+                        .clip(pillShape)
+                        .background(colors.container.copy(alpha = 0.90f))
+                        .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), pillShape),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Small FAB-like button on top with Send icon
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .pressScale(pressedScale = 0.92f, interactionSource = sendInteractionSource)
-                            .shadow(
-                                elevation = 4.dp,
-                                shape = sendShadowShape,
-                                ambientColor = Color.Transparent,
-                                spotColor = colors.shadow.copy(alpha = 0.20f)
-                            )
-                            .clip(sendShape)
-                            .background(sendBg)
-                            .border(
-                                width = 1.dp,
-                                color = if (isSendActive) Color.Transparent else colors.line.copy(alpha = colors.lineAlpha),
-                                shape = sendShape
-                            )
-                            .clickable(
-                                interactionSource = sendInteractionSource,
-                                indication = null,
-                                onClick = {
-                                    if (onSendClick != null) {
-                                        onSendClick()
-                                    } else {
-                                        if (isSendActive) {
-                                            onTabSelected(ExpressiveTab.HOME)
-                                        } else {
-                                            onTabSelected(ExpressiveTab.SEND)
-                                        }
-                                    }
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = "Send & Receive",
-                            tint = sendIconTint,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                    ThumbClusterNavItem(
+                        filledIcon = Icons.Rounded.Home,
+                        outlinedIcon = Icons.Outlined.Home,
+                        label = "Home",
+                        active = activeTab == ExpressiveTab.HOME,
+                        itemShape = pillShape,
+                        onClick = { onTabSelected(ExpressiveTab.HOME) }
+                    )
+                    ThumbClusterNavItem(
+                        filledIcon = Icons.Rounded.Folder,
+                        outlinedIcon = Icons.Outlined.Folder,
+                        label = "Browse",
+                        active = activeTab == ExpressiveTab.BROWSE,
+                        itemShape = pillShape,
+                        onClick = { onTabSelected(ExpressiveTab.BROWSE) }
+                    )
+                    ThumbClusterNavItem(
+                        filledIcon = Icons.AutoMirrored.Rounded.Send,
+                        outlinedIcon = Icons.AutoMirrored.Outlined.Send,
+                        label = "Share",
+                        active = activeTab == ExpressiveTab.SEND,
+                        itemShape = pillShape,
+                        onClick = {
+                            if (onSendClick != null) {
+                                onSendClick()
+                            } else {
+                                onTabSelected(ExpressiveTab.SEND)
+                            }
+                        }
+                    )
+                }
 
-                    // Primary Creation FAB on bottom
-                    Box(
-                        modifier = Modifier
-                            .size(60.dp)
-                            .pressScale(pressedScale = 0.94f, interactionSource = fabInteractionSource)
-                            .shadow(
-                                elevation = 6.dp,
-                                shape = fabShadowShape,
-                                ambientColor = Color.Transparent,
-                                spotColor = colors.shadow.copy(alpha = 0.25f)
-                            )
-                            .clip(fabShape)
-                            .background(colors.accent)
-                            .combinedClickable(
-                                interactionSource = fabInteractionSource,
-                                indication = null,
-                                onClick = onFabClick,
-                                onLongClick = onFabLongClick
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = if (isFabExpanded) "Close" else "Create",
-                            tint = colors.ink,
-                            modifier = Modifier
-                                .size(26.dp)
-                                .graphicsLayer { rotationZ = fabRotation }
+                // Matching 52dp circular Create (+) button
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .pressScale(pressedScale = 0.92f, interactionSource = fabInteractionSource)
+                        .shadow(
+                            elevation = 6.dp,
+                            shape = fabShape,
+                            ambientColor = Color.Transparent,
+                            spotColor = colors.shadow.copy(alpha = 0.28f)
                         )
-                    }
+                        .clip(fabShape)
+                        .background(colors.accent)
+                        .combinedClickable(
+                            interactionSource = fabInteractionSource,
+                            indication = null,
+                            onClick = onFabClick,
+                            onLongClick = onFabLongClick
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = if (isFabExpanded) "Close" else "Create",
+                        tint = colors.ink,
+                        modifier = Modifier
+                            .size(25.dp)
+                            .graphicsLayer { rotationZ = fabRotation }
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ThumbClusterNavItem(
+    filledIcon: ImageVector,
+    outlinedIcon: ImageVector,
+    label: String,
+    active: Boolean,
+    itemShape: RoundedCornerShape,
+    onClick: () -> Unit
+) {
+    val colors = ExpressiveTheme.colors
+    val reduced = ExpressiveMotion.isReducedMotion()
+    val interactionSource = remember { MutableInteractionSource() }
+
+    val tint by animateColorAsState(
+        targetValue = if (active) colors.accent else colors.muted,
+        animationSpec = if (reduced) snap() else ExpressiveMotion.EffectsColorSpec,
+        label = "thumb_cluster_tint"
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (active) 1.12f else 1f,
+        animationSpec = if (reduced) snap() else ExpressiveMotion.SpatialDefault,
+        label = "thumb_cluster_scale"
+    )
+
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .pressScale(pressedScale = 0.90f, interactionSource = interactionSource)
+            .clip(itemShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = if (active) filledIcon else outlinedIcon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier
+                .size(24.dp)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                }
+        )
     }
 }

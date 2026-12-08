@@ -45,7 +45,7 @@ fun IncomingTransferBottomSheet(
         sheetState = sheetState,
         dragHandle = null,
         containerColor = colors.container,
-        shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+        shape = RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp)
     ) {
         Column(
             modifier = Modifier
@@ -107,7 +107,7 @@ fun IncomingTransferBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(cornerShape(20f))
                     .background(colors.card)
                     .padding(16.dp)
             ) {

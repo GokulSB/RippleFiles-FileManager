@@ -385,6 +385,17 @@ class LibVlcPlayerEngine(
         }
     }
 
+    override fun refreshVideoSurface() {
+        try {
+            val mp = mediaPlayer ?: return
+            if (!mp.isReleased && areViewsAttached) {
+                mp.updateVideoSurfaces()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Error updating video surfaces", e)
+        }
+    }
+
     override fun open(source: VideoSource, options: VideoPlayerOptions) {
         currentSource = source
         currentOptions = options

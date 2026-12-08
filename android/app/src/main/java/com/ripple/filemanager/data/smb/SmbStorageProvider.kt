@@ -30,33 +30,61 @@ class SmbStorageProvider {
     private val dateFormat = SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.getDefault())
 
     suspend fun connect(connection: SmbConnection, password: String): Result<Unit> = withContext(Dispatchers.IO) {
-        try {
-            disconnect()
-            
-            val config = SmbConfig.builder()
-                .withTimeout(15, TimeUnit.SECONDS)
-                .withSoTimeout(15, TimeUnit.SECONDS)
-                .build()
-                
-            smbClient = SMBClient(config)
-            
-            val connectionResult = smbClient!!.connect(connection.host, connection.port)
-            
-            val authContext = AuthenticationContext(
-                connection.username,
-                password.toCharArray(),
-                connection.domain
-            )
-            
-            session = connectionResult.authenticate(authContext)
-            diskShare = session!!.connectShare(connection.shareName) as DiskShare
-            currentConnectionId = connection.id
-            
-            Result.success(Unit)
-        } catch (e: Exception) {
-            disconnect()
-            Result.failure(e)
+        val remote = connection.effectiveRemoteHost()
+        val hasFallback = remote.isNotBlank() && (!remote.equals(connection.host.trim(), ignoreCase = true) || connection.effectiveRemotePort() != connection.port)
+        val endpoints = buildList {
+            add(connection.host.trim() to connection.port)
+            if (hasFallback) {
+                add(remote to connection.effectiveRemotePort())
+            }
         }
+
+        var lastError: Exception? = null
+        for ((index, endpoint) in endpoints.withIndex()) {
+            val (targetHost, targetPort) = endpoint
+            val timeoutSec = if (hasFallback && index == 0) 5L else 15L
+            try {
+                disconnect()
+
+                val config = SmbConfig.builder()
+                    .withTimeout(timeoutSec, TimeUnit.SECONDS)
+                    .withSoTimeout(timeoutSec, TimeUnit.SECONDS)
+                    .build()
+
+                smbClient = SMBClient(config)
+                val connectionResult = smbClient!!.connect(targetHost, targetPort)
+
+                val authenticatedSession = if (connection.username.isBlank()) {
+                    try {
+                        connectionResult.authenticate(AuthenticationContext.guest())
+                    } catch (_: Exception) {
+                        connectionResult.authenticate(AuthenticationContext.anonymous())
+                    }
+                } else {
+                    val authContext = AuthenticationContext(
+                        connection.username.trim(),
+                        password.toCharArray(),
+                        connection.domain.trim()
+                    )
+                    connectionResult.authenticate(authContext)
+                }
+
+                session = authenticatedSession
+                diskShare = authenticatedSession.connectShare(connection.shareName) as DiskShare
+                currentConnectionId = connection.id
+                return@withContext Result.success(Unit)
+            } catch (e: Exception) {
+                lastError = e
+                disconnect()
+                // Only fall back to abroad/remote endpoint on reachability/timeout errors, not auth failures
+                val msg = e.message.orEmpty()
+                val isAuthOrShareError = msg.contains("LOGON_FAILURE", ignoreCase = true) ||
+                    msg.contains("BAD_NETWORK_NAME", ignoreCase = true) ||
+                    msg.contains("ACCESS_DENIED", ignoreCase = true)
+                if (isAuthOrShareError) break
+            }
+        }
+        Result.failure(lastError ?: Exception("Failed to connect to SMB share"))
     }
 
     suspend fun disconnect() = withContext(Dispatchers.IO) {

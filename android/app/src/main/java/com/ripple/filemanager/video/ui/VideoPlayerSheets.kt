@@ -29,6 +29,8 @@ import com.ripple.filemanager.ui.theme.LocalAppFont
 import com.ripple.filemanager.video.VideoPlayerPrefs
 import com.ripple.filemanager.video.engine.*
 import com.ripple.filemanager.video.subtitles.SidecarSubtitle
+import com.ripple.filemanager.ui.expressive.cornerShape
+import com.ripple.filemanager.ui.expressive.cornerScale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,7 +50,7 @@ fun AudioTracksSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         containerColor = colors.container,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+        shape = RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp)
     ) {
         Column(
             modifier = Modifier
@@ -155,7 +157,7 @@ fun AudioTracksSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(cornerShape(20f))
                     .background(colors.insetCard)
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -226,7 +228,7 @@ fun SubtitleSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         containerColor = colors.container,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+        shape = RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp)
     ) {
         Column(
             modifier = Modifier
@@ -397,7 +399,7 @@ fun SubtitleSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(cornerShape(20f))
                             .background(colors.insetCard)
                             .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -672,12 +674,16 @@ fun VideoSettingsSheet(
     onSetSpeed: (Float) -> Unit,
     onSetAspect: (VideoAspectRatio) -> Unit,
     onSetHw: (HwAccelerationMode) -> Unit,
+    onPipSettingChanged: () -> Unit = {},
+    onOpenFloatingWindow: (() -> Unit)? = null,
     onDismissRequest: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colors = ExpressiveTheme.colors
+    val context = androidx.compose.ui.platform.LocalContext.current
     var backgroundPlay by remember { mutableStateOf(prefs.backgroundPlay) }
     var pipEnabled by remember { mutableStateOf(prefs.pictureInPicture) }
+    var resizableFloating by remember { mutableStateOf(prefs.resizableFloatingWindow) }
     var resumePlayback by remember { mutableStateOf(prefs.resumePlayback) }
 
     // Gestures
@@ -691,7 +697,7 @@ fun VideoSettingsSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         containerColor = colors.container,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+        shape = RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp)
     ) {
         Column(
             modifier = Modifier
@@ -849,8 +855,64 @@ fun VideoSettingsSheet(
                 onCheckedChange = {
                     pipEnabled = it
                     prefs.pictureInPicture = it
+                    onPipSettingChanged()
                 }
             )
+
+            SettingsSwitchRow(
+                title = "Resizable floating window",
+                subtitle = "Drag corner or pinch to resize window freely",
+                checked = resizableFloating,
+                onCheckedChange = { enabled ->
+                    resizableFloating = enabled
+                    prefs.resizableFloatingWindow = enabled
+                    if (enabled && !android.provider.Settings.canDrawOverlays(context)) {
+                        try {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    android.net.Uri.parse("package:${context.packageName}")
+                                )
+                            )
+                        } catch (_: Exception) {}
+                    }
+                    onPipSettingChanged()
+                }
+            )
+
+            if (onOpenFloatingWindow != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.accent.copy(alpha = 0.14f))
+                        .clickable { onOpenFloatingWindow() }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "Open resizable floating window",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.accent
+                        )
+                        Text(
+                            text = "Pop out into a corner-resizable window right now",
+                            fontSize = 12.sp,
+                            color = colors.muted
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Outlined.PictureInPictureAlt,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
 
             SettingsSwitchRow(
                 title = "Background audio",

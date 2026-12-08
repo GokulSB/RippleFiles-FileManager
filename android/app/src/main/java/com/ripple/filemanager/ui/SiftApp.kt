@@ -3,6 +3,7 @@ package com.ripple.filemanager.ui
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.fadeOut
@@ -175,12 +176,15 @@ fun SiftApp(
 
     val isDark = when (state.themeMode) {
         com.ripple.filemanager.ThemeMode.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
-        com.ripple.filemanager.ThemeMode.DARK -> true
-        com.ripple.filemanager.ThemeMode.LIGHT -> false
+        com.ripple.filemanager.ThemeMode.DARK,
+        com.ripple.filemanager.ThemeMode.PURE_BLACK -> true
+        com.ripple.filemanager.ThemeMode.LIGHT,
+        com.ripple.filemanager.ThemeMode.PURE_WHITE -> false
     }
 
     SiftTheme(
         darkTheme = isDark,
+        themeMode = state.themeMode,
         darkSurfaceStyle = state.darkSurfaceStyle,
         dynamicColor = state.useDynamicSystemTheme,
         customHue = state.themeHue,
@@ -191,8 +195,19 @@ fun SiftApp(
         subTextScale = state.subTextScale,
         invertText = state.invertText,
         cornerRoundness = state.cornerRoundness,
+        cornerCustomEnabled = state.cornerCustomEnabled,
+        cornerTopStart = state.cornerTopStart,
+        cornerTopEnd = state.cornerTopEnd,
+        cornerBottomEnd = state.cornerBottomEnd,
+        cornerBottomStart = state.cornerBottomStart,
+        uiScale = state.uiScale,
+        folderIconShape = state.folderIconShape,
         gridCardScale = state.gridCardScale,
         folderContainerStyle = state.folderContainerStyle,
+        searchBarStyle = state.searchBarStyle,
+        searchAllStorage = state.searchAllStorage,
+        onToggleSearchScope = { onAction(AppAction.SetSearchAllStorage(it)) },
+        onAiCommand = { command -> onAction(AppAction.RunAiSearch(command)) },
         iconShape = state.activeIconShape
     ) {
         val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -559,13 +574,18 @@ fun SiftApp(
                 )
             }
 
+            var lastViewingFile by remember { mutableStateOf<FileItem?>(null) }
+            LaunchedEffect(state.viewingFile) {
+                if (state.viewingFile != null) lastViewingFile = state.viewingFile
+            }
             AnimatedVisibility(
                 visible = state.viewingFile != null,
                 enter = modalEnter,
                 exit = modalExit
             ) {
-                if (state.viewingFile != null) {
-                    val currentViewing = state.viewingFile!!
+                val activeViewingFile = state.viewingFile ?: lastViewingFile
+                if (activeViewingFile != null) {
+                    val currentViewing = activeViewingFile
                     if (com.ripple.filemanager.archive.ArchiveUtils.isArchiveFile(currentViewing)) {
                         androidx.compose.runtime.LaunchedEffect(currentViewing) {
                             onAction(AppAction.CloseFileViewer)
@@ -592,30 +612,30 @@ fun SiftApp(
                             }
                         )
                     } else {
-                        val isDocument = state.viewingFile!!.name.endsWith(".pdf", true) ||
-                                         state.viewingFile!!.name.endsWith(".docx", true) ||
-                                         state.viewingFile!!.name.endsWith(".doc", true) ||
-                                         state.viewingFile!!.name.endsWith(".txt", true) ||
-                                         state.viewingFile!!.name.endsWith(".json", true) ||
-                                         state.viewingFile!!.name.endsWith(".md", true) ||
-                                         state.viewingFile!!.name.endsWith(".xml", true) ||
-                                         state.viewingFile!!.name.endsWith(".html", true) ||
-                                         state.viewingFile!!.name.endsWith(".htm", true) ||
-                                         state.viewingFile!!.name.endsWith(".csv", true) ||
-                                         state.viewingFile!!.name.endsWith(".log", true) ||
-                                         state.viewingFile!!.type == "doc" ||
-                                         state.viewingFile!!.type == "document" ||
-                                         listOf(".kt", ".java", ".py", ".js", ".ts", ".css", ".sh", ".yaml", ".yml", ".properties", ".conf", ".ini").any { state.viewingFile!!.name.endsWith(it, true) }
+                        val isDocument = currentViewing.name.endsWith(".pdf", true) ||
+                                         currentViewing.name.endsWith(".docx", true) ||
+                                         currentViewing.name.endsWith(".doc", true) ||
+                                         currentViewing.name.endsWith(".txt", true) ||
+                                         currentViewing.name.endsWith(".json", true) ||
+                                         currentViewing.name.endsWith(".md", true) ||
+                                         currentViewing.name.endsWith(".xml", true) ||
+                                         currentViewing.name.endsWith(".html", true) ||
+                                         currentViewing.name.endsWith(".htm", true) ||
+                                         currentViewing.name.endsWith(".csv", true) ||
+                                         currentViewing.name.endsWith(".log", true) ||
+                                         currentViewing.type == "doc" ||
+                                         currentViewing.type == "document" ||
+                                         listOf(".kt", ".java", ".py", ".js", ".ts", ".css", ".sh", ".yaml", ".yml", ".properties", ".conf", ".ini").any { currentViewing.name.endsWith(it, true) }
                         if (isDocument) {
                             DocumentViewerScreen(
-                                fileItem = state.viewingFile!!,
+                                fileItem = currentViewing,
                                 onClose = { onAction(AppAction.CloseFileViewer) },
                                 onAction = onAction,
                                 cornerRoundness = state.cornerRoundness
                             )
                         } else {
                             FileViewerScreen(
-                                fileItem = state.viewingFile!!,
+                                fileItem = currentViewing,
                                 onClose = { onAction(AppAction.CloseFileViewer) },
                                 cornerRoundness = state.cornerRoundness
                             )
@@ -1751,12 +1771,33 @@ fun MainContent(
     val context = LocalContext.current
     val isDark = when (state.themeMode) {
         com.ripple.filemanager.ThemeMode.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
-        com.ripple.filemanager.ThemeMode.DARK -> true
-        com.ripple.filemanager.ThemeMode.LIGHT -> false
+        com.ripple.filemanager.ThemeMode.DARK,
+        com.ripple.filemanager.ThemeMode.PURE_BLACK -> true
+        com.ripple.filemanager.ThemeMode.LIGHT,
+        com.ripple.filemanager.ThemeMode.PURE_WHITE -> false
     }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showMoveToPicker by remember { mutableStateOf(false) }
+
+    // Auto-hide the bottom navigation bar while the user scrolls down; show it again on scroll up
+    var navHiddenByScroll by remember { mutableStateOf(false) }
+    val autoHideNavEnabled by androidx.compose.runtime.rememberUpdatedState(state.autoHideNavBar)
+    val navScrollConnection = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource
+            ): androidx.compose.ui.geometry.Offset {
+                if (autoHideNavEnabled) {
+                    if (available.y < -12f) navHiddenByScroll = true
+                    else if (available.y > 12f) navHiddenByScroll = false
+                }
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(state.location, state.autoHideNavBar) { navHiddenByScroll = false }
     var extractTargetFile by remember { mutableStateOf<FileItem?>(null) }
     var viewingArchive by remember { mutableStateOf<FileItem?>(null) }
     var showArchiveOptionsFor by remember { mutableStateOf<FileItem?>(null) }
@@ -1992,7 +2033,13 @@ fun MainContent(
         },
         topBar = {}
     ) { paddingValues ->
-        Box(modifier = Modifier.fillMaxSize()) {
+        val animatedBackProgress by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = backProgress,
+            animationSpec = if (backProgress > 0f) androidx.compose.animation.core.snap()
+            else com.ripple.filemanager.ui.expressive.ExpressiveMotion.SpatialDefault,
+            label = "predictive_back_progress"
+        )
+        Box(modifier = Modifier.fillMaxSize().nestedScroll(navScrollConnection)) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -2000,11 +2047,11 @@ fun MainContent(
                         detectTapGestures(onPress = { focusManager.clearFocus() })
                     }
                     .graphicsLayer {
-                        val scale = 1f - (backProgress * 0.1f)
+                        val scale = 1f - (animatedBackProgress * 0.1f)
                         scaleX = scale
                         scaleY = scale
-                        translationX = backProgress * 150f
-                        alpha = 1f - (backProgress * 0.3f)
+                        translationX = animatedBackProgress * 150f
+                        alpha = 1f - (animatedBackProgress * 0.3f)
                     }
             ) {
 
@@ -2180,36 +2227,37 @@ fun MainContent(
                                     else -> false
                                 }
 
+                                val emphasized = com.ripple.filemanager.ui.expressive.ExpressiveMotion.EmphasizedEasing
                                 if (isTabSwitch) {
-                                    // Snappy 160ms tab switch with subtle parallax
+                                    // Smooth 220ms tab switch with subtle parallax & scale
                                     if (isForward) {
                                         (slideInHorizontally(
-                                            animationSpec = androidx.compose.animation.core.tween(160, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-                                        ) { fullWidth -> fullWidth / 6 } +
+                                            animationSpec = androidx.compose.animation.core.tween(220, easing = emphasized)
+                                        ) { fullWidth -> fullWidth / 5 } +
                                          fadeIn(
-                                            animationSpec = androidx.compose.animation.core.tween(140, easing = androidx.compose.animation.core.LinearEasing)
+                                            animationSpec = androidx.compose.animation.core.tween(180, easing = androidx.compose.animation.core.LinearEasing)
                                         )).togetherWith(
                                             slideOutHorizontally(
-                                                animationSpec = androidx.compose.animation.core.tween(150, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-                                            ) { fullWidth -> -fullWidth / 6 } +
+                                                animationSpec = androidx.compose.animation.core.tween(200, easing = emphasized)
+                                            ) { fullWidth -> -fullWidth / 5 } +
                                             fadeOut(
-                                                animationSpec = androidx.compose.animation.core.tween(120, easing = androidx.compose.animation.core.LinearEasing)
+                                                animationSpec = androidx.compose.animation.core.tween(140, easing = androidx.compose.animation.core.LinearEasing)
                                             )
                                         ).apply {
                                             targetContentZIndex = 1f
                                         }
                                     } else {
                                         (slideInHorizontally(
-                                            animationSpec = androidx.compose.animation.core.tween(160, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-                                        ) { fullWidth -> -fullWidth / 6 } +
+                                            animationSpec = androidx.compose.animation.core.tween(220, easing = emphasized)
+                                        ) { fullWidth -> -fullWidth / 5 } +
                                          fadeIn(
-                                            animationSpec = androidx.compose.animation.core.tween(140, easing = androidx.compose.animation.core.LinearEasing)
+                                            animationSpec = androidx.compose.animation.core.tween(180, easing = androidx.compose.animation.core.LinearEasing)
                                         )).togetherWith(
                                             slideOutHorizontally(
-                                                animationSpec = androidx.compose.animation.core.tween(150, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-                                            ) { fullWidth -> fullWidth / 6 } +
+                                                animationSpec = androidx.compose.animation.core.tween(200, easing = emphasized)
+                                            ) { fullWidth -> fullWidth / 5 } +
                                             fadeOut(
-                                                animationSpec = androidx.compose.animation.core.tween(120, easing = androidx.compose.animation.core.LinearEasing)
+                                                animationSpec = androidx.compose.animation.core.tween(140, easing = androidx.compose.animation.core.LinearEasing)
                                             )
                                         ).apply {
                                             targetContentZIndex = 0f
@@ -2217,14 +2265,14 @@ fun MainContent(
                                     }
                                 } else if (isForward) {
                                     (slideInHorizontally(
-                                        animationSpec = androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                                        animationSpec = androidx.compose.animation.core.tween(280, easing = emphasized)
                                     ) { fullWidth -> fullWidth } +
                                      fadeIn(
                                         animationSpec = androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.LinearEasing)
                                     )).togetherWith(
                                         slideOutHorizontally(
-                                            animationSpec = androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-                                        ) { fullWidth -> -fullWidth } +
+                                            animationSpec = androidx.compose.animation.core.tween(260, easing = emphasized)
+                                        ) { fullWidth -> -fullWidth / 4 } +
                                         fadeOut(
                                             animationSpec = androidx.compose.animation.core.tween(180, easing = androidx.compose.animation.core.LinearEasing)
                                         )
@@ -2233,13 +2281,13 @@ fun MainContent(
                                     }
                                 } else {
                                     (slideInHorizontally(
-                                        animationSpec = androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-                                    ) { fullWidth -> -fullWidth } +
+                                        animationSpec = androidx.compose.animation.core.tween(280, easing = emphasized)
+                                    ) { fullWidth -> -fullWidth / 4 } +
                                      fadeIn(
                                         animationSpec = androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.LinearEasing)
                                     )).togetherWith(
                                         slideOutHorizontally(
-                                            animationSpec = androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                                            animationSpec = androidx.compose.animation.core.tween(260, easing = emphasized)
                                         ) { fullWidth -> fullWidth } +
                                         fadeOut(
                                             animationSpec = androidx.compose.animation.core.tween(180, easing = androidx.compose.animation.core.LinearEasing)
@@ -2444,10 +2492,11 @@ fun MainContent(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
+                val miniPlayerReduced = com.ripple.filemanager.ui.expressive.ExpressiveMotion.isReducedMotion()
                 androidx.compose.animation.AnimatedVisibility(
                     visible = state.currentAudioFile != null && !state.showFullScreenPlayer && !state.isSelectionMode,
-                    enter = androidx.compose.animation.slideInVertically(initialOffsetY = { it }) + androidx.compose.animation.fadeIn(),
-                    exit = androidx.compose.animation.slideOutVertically(targetOffsetY = { it }) + androidx.compose.animation.fadeOut(),
+                    enter = com.ripple.filemanager.ui.expressive.ExpressiveMotion.slideUpEnter(miniPlayerReduced),
+                    exit = com.ripple.filemanager.ui.expressive.ExpressiveMotion.slideDownExit(miniPlayerReduced),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 ) {
                     MiniMusicPlayer(
@@ -2511,18 +2560,19 @@ fun MainContent(
                     }
                 }
 
+                val apkPopupReduced = com.ripple.filemanager.ui.expressive.ExpressiveMotion.isReducedMotion()
                 androidx.compose.animation.AnimatedVisibility(
                     visible = showSingleApkInstallPopup && showInstallFab && selectedApks.size == 1,
-                    enter = androidx.compose.animation.scaleIn(
-                        initialScale = 0.9f, 
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f), 
-                        animationSpec = androidx.compose.animation.core.tween(120)
-                    ) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(120)),
-                    exit = androidx.compose.animation.scaleOut(
-                        targetScale = 0.9f, 
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f), 
-                        animationSpec = androidx.compose.animation.core.tween(120)
-                    ) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+                    enter = if (apkPopupReduced) fadeIn(androidx.compose.animation.core.snap()) else androidx.compose.animation.scaleIn(
+                        initialScale = 0.88f,
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f),
+                        animationSpec = com.ripple.filemanager.ui.expressive.ExpressiveMotion.SpatialFast
+                    ) + androidx.compose.animation.fadeIn(com.ripple.filemanager.ui.expressive.ExpressiveMotion.FastTween),
+                    exit = if (apkPopupReduced) fadeOut(androidx.compose.animation.core.snap()) else androidx.compose.animation.scaleOut(
+                        targetScale = 0.88f,
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f),
+                        animationSpec = com.ripple.filemanager.ui.expressive.ExpressiveMotion.EffectsFast
+                    ) + androidx.compose.animation.fadeOut(com.ripple.filemanager.ui.expressive.ExpressiveMotion.FadeTween)
                 ) {
                     val singleApk = selectedApks.firstOrNull() ?: return@AnimatedVisibility
                     var apkInfo by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<android.content.pm.PackageInfo?>(null) }
@@ -2606,16 +2656,16 @@ fun MainContent(
 
                 androidx.compose.animation.AnimatedVisibility(
                     visible = showBatchApkInstallPopup && showInstallFab && selectedApks.size > 1,
-                    enter = androidx.compose.animation.scaleIn(
-                        initialScale = 0.9f, 
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f), 
-                        animationSpec = androidx.compose.animation.core.tween(120)
-                    ) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(120)),
-                    exit = androidx.compose.animation.scaleOut(
-                        targetScale = 0.9f, 
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f), 
-                        animationSpec = androidx.compose.animation.core.tween(120)
-                    ) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+                    enter = if (apkPopupReduced) fadeIn(androidx.compose.animation.core.snap()) else androidx.compose.animation.scaleIn(
+                        initialScale = 0.88f,
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f),
+                        animationSpec = com.ripple.filemanager.ui.expressive.ExpressiveMotion.SpatialFast
+                    ) + androidx.compose.animation.fadeIn(com.ripple.filemanager.ui.expressive.ExpressiveMotion.FastTween),
+                    exit = if (apkPopupReduced) fadeOut(androidx.compose.animation.core.snap()) else androidx.compose.animation.scaleOut(
+                        targetScale = 0.88f,
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 1f),
+                        animationSpec = com.ripple.filemanager.ui.expressive.ExpressiveMotion.EffectsFast
+                    ) + androidx.compose.animation.fadeOut(com.ripple.filemanager.ui.expressive.ExpressiveMotion.FadeTween)
                 ) {
                     val parsed = parsedBatchApks
                     if (parsed == null) {
@@ -2758,8 +2808,11 @@ fun MainContent(
                         state.files.filter { it.id in state.selectedFiles }
                     }
                     val isAllSelectedHidden = selectedFileItems.isNotEmpty() && selectedFileItems.all { it.name.startsWith(".") }
-                    val isBottomSheet = !state.isSelectionMode && state.clipboardPaths.isNotEmpty()
-                    val pillModifier = if (isBottomSheet) {
+                    val isDockedFooter = archiveProgress !is com.ripple.filemanager.archive.ArchiveProgress.Running &&
+                        archiveProgress !is com.ripple.filemanager.archive.ArchiveProgress.Complete &&
+                        state.pasteProgress == null &&
+                        !state.isSelectionMode
+                    val pillModifier = if (isDockedFooter) {
                         Modifier.fillMaxWidth()
                     } else {
                         Modifier
@@ -2876,6 +2929,12 @@ fun MainContent(
                                 state.location == "home" -> ExpressiveTab.HOME
                                 else -> ExpressiveTab.BROWSE
                             }
+                            val navBarReduced = com.ripple.filemanager.ui.expressive.ExpressiveMotion.isReducedMotion()
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = !(state.autoHideNavBar && navHiddenByScroll),
+                                enter = com.ripple.filemanager.ui.expressive.ExpressiveMotion.slideUpEnter(navBarReduced),
+                                exit = com.ripple.filemanager.ui.expressive.ExpressiveMotion.slideDownExit(navBarReduced)
+                            ) {
                             ExpressiveNavShell(
                                 activeTab = activeTab,
                                 isVaultVisible = state.isVaultVisible,
@@ -2996,6 +3055,7 @@ fun MainContent(
                                 isFabExpanded = pillNavExpanded || showNewCloudConnectionSheet,
                                 iconShape = state.activeIconShape
                             )
+                            }
 
                             if (pillNavExpanded) {
                                 CreateBottomSheet(
@@ -3141,16 +3201,11 @@ fun MainContent(
             }
         }
         
+        val fullPlayerReduced = com.ripple.filemanager.ui.expressive.ExpressiveMotion.isReducedMotion()
         androidx.compose.animation.AnimatedVisibility(
             visible = state.showFullScreenPlayer,
-            enter = androidx.compose.animation.slideInVertically(
-                initialOffsetY = { it },
-                animationSpec = androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-            ) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
-            exit = androidx.compose.animation.slideOutVertically(
-                targetOffsetY = { it },
-                animationSpec = androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-            ) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180))
+            enter = com.ripple.filemanager.ui.expressive.ExpressiveMotion.slideUpEnter(fullPlayerReduced),
+            exit = com.ripple.filemanager.ui.expressive.ExpressiveMotion.slideDownExit(fullPlayerReduced)
         ) {
             FullScreenMusicPlayer(state = state, onAction = onAction)
         }
@@ -3363,19 +3418,31 @@ fun MainContent(
             }
         }
 
-        if (viewingArchive != null) {
-            com.ripple.filemanager.ui.ArchiveBrowserScreen(
-                archiveFile = viewingArchive!!,
-                onClose = { viewingArchive = null },
-                onExtractRequest = { pwd, indices ->
-                    pendingArchivePassword = pwd
-                    pendingSelectedIndices = indices
-                    fileForSafExtraction = viewingArchive
-                    safExtractLauncher.launch(null)
-                    viewingArchive = null
-                },
-                modifier = Modifier.fillMaxSize()
-            )
+        val archiveReduced = com.ripple.filemanager.ui.expressive.ExpressiveMotion.isReducedMotion()
+        var lastViewingArchive by remember { mutableStateOf<FileItem?>(null) }
+        LaunchedEffect(viewingArchive) {
+            if (viewingArchive != null) lastViewingArchive = viewingArchive
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = viewingArchive != null,
+            enter = com.ripple.filemanager.ui.expressive.ExpressiveMotion.slideUpEnter(archiveReduced),
+            exit = com.ripple.filemanager.ui.expressive.ExpressiveMotion.slideDownExit(archiveReduced)
+        ) {
+            val activeArchive = viewingArchive ?: lastViewingArchive
+            if (activeArchive != null) {
+                com.ripple.filemanager.ui.ArchiveBrowserScreen(
+                    archiveFile = activeArchive,
+                    onClose = { viewingArchive = null },
+                    onExtractRequest = { pwd, indices ->
+                        pendingArchivePassword = pwd
+                        pendingSelectedIndices = indices
+                        fileForSafExtraction = activeArchive
+                        safExtractLauncher.launch(null)
+                        viewingArchive = null
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
         
         if (showArchiveOptionsFor != null) {
@@ -3662,6 +3729,14 @@ fun MainContent(
             )
         }
         
+        if (state.showAiSearchSheet) {
+            com.ripple.filemanager.ui.expressive.AiSearchBottomSheet(
+                initialQuery = state.query,
+                onRunSearch = { prompt -> onAction(AppAction.RunAiSearch(prompt)) },
+                onDismissRequest = { onAction(AppAction.SetAiSearchSheetVisible(false)) }
+            )
+        }
+
         if (infoDialogFile != null) {
             val targetFile = infoDialogFile!!
             var showRenameForThisFile by remember { mutableStateOf(false) }

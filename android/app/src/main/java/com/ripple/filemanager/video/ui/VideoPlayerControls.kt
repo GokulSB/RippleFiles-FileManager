@@ -39,6 +39,7 @@ import com.ripple.filemanager.ui.expressive.rememberIconShape
 import com.ripple.filemanager.ui.theme.LocalAppFont
 import com.ripple.filemanager.video.engine.PlaybackState
 import com.ripple.filemanager.video.engine.VideoAspectRatio
+import com.ripple.filemanager.ui.expressive.cornerShape
 
 fun formatVideoTime(ms: Long): String {
     val totalSeconds = (ms / 1000).coerceAtLeast(0)
@@ -198,18 +199,19 @@ fun VideoPlayerControlsOverlay(
                     CookieIconButton(
                         onClick = onBackClick,
                         icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        bgColor = Color.White.copy(alpha = 0.2f),
+                        bgColor = Color.Black.copy(alpha = 0.5f),
                         iconTint = Color.White,
                         description = "Back",
-                        size = 40.dp
+                        size = 52.dp,
+                        shape = RoundedCornerShape(18.dp)
                     )
 
                     Spacer(modifier = Modifier.width(10.dp))
 
                     Text(
                         text = title,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
                         fontFamily = LocalAppFont.current,
                         color = Color.White,
                         maxLines = 1,
@@ -223,6 +225,14 @@ fun VideoPlayerControlsOverlay(
                     // In landscape or large screens, show aspect ratio in the bar as well (also available in Settings).
                     val showAspectInBar = !isPortrait || configuration.screenWidthDp >= 480
 
+                    // Floating pill that groups the action icons
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.5f))
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                     if (showAspectInBar) {
                         IconButton(
                             onClick = onAspectClick,
@@ -271,6 +281,7 @@ fun VideoPlayerControlsOverlay(
                     ) {
                         Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = Color.White, modifier = Modifier.size(20.dp))
                     }
+                    }
                 }
 
                 // Center Controls (Previous - Play/Pause - Next) & Lock
@@ -283,9 +294,9 @@ fun VideoPlayerControlsOverlay(
                         IconButton(
                             onClick = onPreviousClick,
                             modifier = Modifier
-                                .size(52.dp)
+                                .size(64.dp)
                                 .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.4f))
+                                .background(Color.Black.copy(alpha = 0.55f))
                         ) {
                             Icon(
                                 imageVector = Icons.Default.SkipPrevious,
@@ -300,7 +311,7 @@ fun VideoPlayerControlsOverlay(
                     val cookieShape = rememberIconShape(lobes = 8)
                     Box(
                         modifier = Modifier
-                            .size(76.dp)
+                            .size(92.dp)
                             .clip(cookieShape)
                             .background(ExpressiveTheme.colors.accent)
                             .clickable { onPlayPauseClick() },
@@ -309,8 +320,8 @@ fun VideoPlayerControlsOverlay(
                         Icon(
                             imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = if (isPlaying) "Pause" else "Play",
-                            tint = Color.White,
-                            modifier = Modifier.size(40.dp)
+                            tint = ExpressiveTheme.colors.ink,
+                            modifier = Modifier.size(44.dp)
                         )
                     }
 
@@ -318,9 +329,9 @@ fun VideoPlayerControlsOverlay(
                         IconButton(
                             onClick = onNextClick,
                             modifier = Modifier
-                                .size(52.dp)
+                                .size(64.dp)
                                 .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.4f))
+                                .background(Color.Black.copy(alpha = 0.55f))
                         ) {
                             Icon(
                                 imageVector = Icons.Default.SkipNext,
@@ -337,8 +348,8 @@ fun VideoPlayerControlsOverlay(
                     onClick = onLockToggle,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(start = 20.dp, bottom = 80.dp)
-                        .size(42.dp)
+                        .padding(start = 24.dp, bottom = 132.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.4f))
                 ) {
@@ -356,7 +367,10 @@ fun VideoPlayerControlsOverlay(
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                        .clip(RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp, bottomEnd = 36.dp, bottomStart = 14.dp))
+                        .background(Color.Black.copy(alpha = 0.6f))
+                        .padding(horizontal = 18.dp, vertical = 14.dp)
                 ) {
                     // Time and Speed
                     Row(
@@ -366,8 +380,8 @@ fun VideoPlayerControlsOverlay(
                     ) {
                         Text(
                             text = "${formatVideoTime(displayPosition)} / ${formatVideoTime(durationMs)}",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
                             fontFamily = LocalAppFont.current,
                             color = Color.White
                         )
@@ -375,15 +389,15 @@ fun VideoPlayerControlsOverlay(
                         // Speed Pill Button
                         Surface(
                             shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.2f),
-                            contentColor = Color.White,
+                            color = ExpressiveTheme.colors.accent,
+                            contentColor = ExpressiveTheme.colors.ink,
                             modifier = Modifier.clickable { onSettingsClick() }
                         ) {
                             Text(
                                 text = "${speed}x",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                             )
                         }
                     }
@@ -480,7 +494,7 @@ fun VideoPlayerGestureHud(
         // Seek Delta HUD
         if (seekDeltaMs != null) {
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = cornerShape(28f),
                 color = Color.Black.copy(alpha = 0.75f),
                 contentColor = Color.White
             ) {
@@ -515,7 +529,7 @@ private fun HudPill(
     percent: Float
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = cornerShape(28f),
         color = Color.Black.copy(alpha = 0.75f),
         contentColor = Color.White
     ) {

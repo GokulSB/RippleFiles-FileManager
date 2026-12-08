@@ -1,7 +1,10 @@
 package com.ripple.filemanager.video
 
 import android.app.Activity
+import android.app.AppOpsManager
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -9,17 +12,23 @@ import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Rect
+import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Log
 import android.util.Rational
 import android.view.WindowManager
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -80,6 +89,7 @@ class VideoPlayerActivity : ComponentActivity() {
         const val EXTRA_PLAYLIST_PATHS = "extra_playlist_paths"
         const val EXTRA_PLAYLIST_INDEX = "extra_playlist_index"
         const val ACTION_PIP_PLAY_PAUSE = "com.ripple.filemanager.video.PIP_PLAY_PAUSE"
+        const val ACTION_PIP_RESIZE = "com.ripple.filemanager.video.PIP_RESIZE"
         private const val TAG = "VideoPlayerActivity"
     }
 
@@ -94,9 +104,33 @@ class VideoPlayerActivity : ComponentActivity() {
     private var playlist = mutableListOf<String>()
     private var playlistIndex = 0
     private var currentFileKey = ""
-    private var isInPipMode = false
+    private var isInPipMode by mutableStateOf(false)
     private var wasInPipMode = false
     private var isEnteringPip = false
+    private var isRotationLockedState = false
+    private var videoLayoutRef: VLCVideoLayout? = null
+
+    private val pipActionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                ACTION_PIP_PLAY_PAUSE -> {
+                    togglePlayPause()
+                    updatePipParams()
+                }
+                ACTION_PIP_RESIZE -> {
+                    val eng = engine ?: return
+                    val nextAspect = when (eng.aspectRatio.value) {
+                        VideoAspectRatio.FIT -> VideoAspectRatio.ZOOM
+                        VideoAspectRatio.ZOOM -> VideoAspectRatio.FILL
+                        else -> VideoAspectRatio.FIT
+                    }
+                    eng.setAspectRatio(nextAspect)
+                    eng.refreshVideoSurface()
+                    updatePipParams()
+                }
+            }
+        }
+    }
 
     private val noisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -133,10 +167,22 @@ class VideoPlayerActivity : ComponentActivity() {
         val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
         registerReceiver(noisyReceiver, filter)
 
-        // Handle Back navigation: cleanly finish and exit player
+        // Register PiP remote action receiver safely for Android 14+ (targetSdk 36)
+        val pipFilter = IntentFilter().apply {
+            addAction(ACTION_PIP_PLAY_PAUSE)
+            addAction(ACTION_PIP_RESIZE)
+        }
+        ContextCompat.registerReceiver(
+            this,
+            pipActionReceiver,
+            pipFilter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+
+        // Handle Back navigation: minimize to PiP if playing and PiP enabled, else exit cleanly
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                finish()
+                exitOrMinimizeToPip()
             }
         })
 
@@ -147,8 +193,17 @@ class VideoPlayerActivity : ComponentActivity() {
         parseIncomingIntent(intent)
 
         setContent {
+            val savedThemeMode = remember {
+                getSharedPreferences("sift_prefs", Context.MODE_PRIVATE)
+                    .getString("theme_mode", "SYSTEM")
+            }
+            val playerExpressiveColors = if (savedThemeMode == com.ripple.filemanager.ThemeMode.PURE_BLACK.name) {
+                PureBlackExpressiveColorScheme
+            } else {
+                DarkExpressiveColorScheme
+            }
             CompositionLocalProvider(
-                LocalExpressiveColors provides DarkExpressiveColorScheme
+                LocalExpressiveColors provides playerExpressiveColors
             ) {
                 VideoPlayerScreen()
             }
@@ -157,6 +212,11 @@ class VideoPlayerActivity : ComponentActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (isInPipMode || isEnteringPip ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode)
+        ) {
+            return
+        }
         val isLandscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
         updateSystemBars(isLandscape)
     }
@@ -352,80 +412,208 @@ class VideoPlayerActivity : ComponentActivity() {
         }
     }
 
+    private fun isCurrentlyPlaying(): Boolean {
+        val eng = engine ?: return false
+        return eng.isPlaying || eng.playbackState.value is PlaybackState.Playing
+    }
+
+    private fun isPipAllowedBySystem(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return false
+        return try {
+            val appOps = getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return true
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_PICTURE_IN_PICTURE, Process.myUid(), packageName)
+            } else {
+                @Suppress("DEPRECATION")
+                appOps.checkOpNoThrow(AppOpsManager.OPSTR_PICTURE_IN_PICTURE, Process.myUid(), packageName)
+            }
+            mode == AppOpsManager.MODE_ALLOWED
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.O)
+    private fun buildPipParams(allowAutoEnter: Boolean = prefs.pictureInPicture && isCurrentlyPlaying()): PictureInPictureParams {
+        val eng = engine
+        val w = (eng?.videoWidth?.value ?: 16).coerceAtLeast(1)
+        val h = (eng?.videoHeight?.value ?: 9).coerceAtLeast(1)
+        val floatRatio = w.toFloat() / h.toFloat()
+        val safeRatio = when {
+            !floatRatio.isFinite() || floatRatio <= 0f -> Rational(16, 9)
+            floatRatio < 0.45f -> Rational(9, 20)
+            floatRatio > 2.2f -> Rational(22, 10)
+            else -> Rational(w, h)
+        }
+
+        val playing = isCurrentlyPlaying()
+        val actionIntent = PendingIntent.getBroadcast(
+            this,
+            1001,
+            Intent(ACTION_PIP_PLAY_PAUSE).setPackage(packageName),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val actionIcon = Icon.createWithResource(
+            this,
+            if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
+        )
+        val actionLabel = if (playing) "Pause" else "Play"
+        val playPauseAction = RemoteAction(actionIcon, actionLabel, actionLabel, actionIntent)
+
+        val resizeIntent = PendingIntent.getBroadcast(
+            this,
+            1002,
+            Intent(ACTION_PIP_RESIZE).setPackage(packageName),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val resizeIcon = Icon.createWithResource(this, android.R.drawable.ic_menu_crop)
+        val resizeLabel = when (eng?.aspectRatio?.value) {
+            VideoAspectRatio.ZOOM -> "Zoom"
+            VideoAspectRatio.FILL -> "Fill"
+            else -> "Fit"
+        }
+        val resizeAction = RemoteAction(resizeIcon, "Resize: $resizeLabel", "Cycle video fit in PiP", resizeIntent)
+
+        val builder = PictureInPictureParams.Builder()
+            .setAspectRatio(safeRatio)
+            .setActions(listOf(playPauseAction, resizeAction))
+
+        if (!isInPipMode && !isEnteringPip) {
+            videoLayoutRef?.let { layout ->
+                val rect = Rect()
+                if (layout.getGlobalVisibleRect(rect) && rect.width() > 0 && rect.height() > 0) {
+                    builder.setSourceRectHint(rect)
+                }
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(allowAutoEnter)
+            builder.setSeamlessResizeEnabled(true)
+        }
+
+        return builder.build()
+    }
+
     private fun updatePipParams() {
-        if (!prefs.pictureInPicture) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
                 return
             }
+            if (isFinishing || isDestroyed) return
             try {
-                val eng = engine
-                val w = (eng?.videoWidth?.value ?: 16).coerceAtLeast(1)
-                val h = (eng?.videoHeight?.value ?: 9).coerceAtLeast(1)
-                val floatRatio = w.toFloat() / h.toFloat()
-                val safeRatio = when {
-                    floatRatio < 0.45f -> Rational(9, 20)
-                    floatRatio > 2.2f -> Rational(22, 10)
-                    else -> Rational(w, h)
-                }
-
-                val builder = PictureInPictureParams.Builder()
-                    .setAspectRatio(safeRatio)
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    builder.setAutoEnterEnabled(true)
-                }
-
-                setPictureInPictureParams(builder.build())
+                setPictureInPictureParams(buildPipParams())
             } catch (e: Exception) {
                 Log.e(TAG, "Error updating PiP params", e)
             }
         }
     }
 
-    private fun enterPip(): Boolean {
-        if (!prefs.pictureInPicture) return false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-                return false
+    private fun enterPip(userInitiated: Boolean = false): Boolean {
+        if (!userInitiated && !prefs.pictureInPicture) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            !packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        ) {
+            if (userInitiated) {
+                Toast.makeText(this, "Picture-in-Picture is not supported on this device", Toast.LENGTH_SHORT).show()
             }
-            try {
-                isEnteringPip = true
-                val eng = engine
-                val w = (eng?.videoWidth?.value ?: 16).coerceAtLeast(1)
-                val h = (eng?.videoHeight?.value ?: 9).coerceAtLeast(1)
-                val floatRatio = w.toFloat() / h.toFloat()
-                val safeRatio = when {
-                    floatRatio < 0.45f -> Rational(9, 20)
-                    floatRatio > 2.2f -> Rational(22, 10)
-                    else -> Rational(w, h)
-                }
-
-                val builder = PictureInPictureParams.Builder()
-                    .setAspectRatio(safeRatio)
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    builder.setAutoEnterEnabled(true)
-                }
-
-                val result = enterPictureInPictureMode(builder.build())
-                if (!result) {
-                    isEnteringPip = false
-                }
-                return result
-            } catch (e: Exception) {
-                Log.e(TAG, "Error entering PiP", e)
+            return false
+        }
+        if (!isPipAllowedBySystem()) {
+            if (userInitiated) {
+                Toast.makeText(this, "Enable Picture-in-Picture permission in system app settings", Toast.LENGTH_SHORT).show()
+            }
+            return false
+        }
+        if (isFinishing || isDestroyed || isInPictureInPictureMode || isEnteringPip) {
+            return false
+        }
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            return false
+        }
+        return try {
+            val params = buildPipParams()
+            isEnteringPip = true
+            val result = enterPictureInPictureMode(params)
+            if (!result) {
                 isEnteringPip = false
-                return false
+                if (userInitiated) {
+                    Toast.makeText(this, "Unable to enter Picture-in-Picture", Toast.LENGTH_SHORT).show()
+                }
+            }
+            result
+        } catch (e: Exception) {
+            Log.e(TAG, "Error entering PiP", e)
+            isEnteringPip = false
+            if (userInitiated) {
+                Toast.makeText(this, "Unable to enter Picture-in-Picture", Toast.LENGTH_SHORT).show()
+            }
+            false
+        }
+    }
+
+    private fun launchFloatingWindow(): Boolean {
+        if (playlist.isEmpty()) return false
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Enable 'Display over other apps' for Resizable Floating Window", Toast.LENGTH_LONG).show()
+            try {
+                val permIntent = Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")
+                )
+                startActivity(permIntent)
+            } catch (_: Exception) {}
+            return false
+        }
+        val eng = engine
+        val pos = eng?.currentPosition?.value ?: 0L
+        val dur = eng?.duration?.value ?: 0L
+        if (currentFileKey.isNotBlank()) {
+            prefs.savePosition(currentFileKey, pos, dur)
+        }
+        val spd = eng?.speed?.value ?: prefs.defaultSpeed
+        val asp = eng?.aspectRatio?.value?.name ?: VideoAspectRatio.FIT.name
+
+        eng?.pause()
+        eng?.detachVideoLayout()
+        abandonAudioFocus()
+
+        val svcIntent = Intent(this, FloatingVideoService::class.java).apply {
+            putStringArrayListExtra(FloatingVideoService.EXTRA_PLAYLIST_PATHS, ArrayList(playlist))
+            putExtra(FloatingVideoService.EXTRA_PLAYLIST_INDEX, playlistIndex)
+            putExtra(FloatingVideoService.EXTRA_START_POSITION_MS, pos)
+            putExtra(FloatingVideoService.EXTRA_SPEED, spd)
+            putExtra(FloatingVideoService.EXTRA_ASPECT_RATIO, asp)
+        }
+        ContextCompat.startForegroundService(this, svcIntent)
+        finish()
+        return true
+    }
+
+    private fun exitOrMinimizeToPip() {
+        if (prefs.pictureInPicture && isCurrentlyPlaying() && !isInPipMode) {
+            if (prefs.resizableFloatingWindow && Settings.canDrawOverlays(this)) {
+                if (launchFloatingWindow()) return
+            }
+            if (enterPip(userInitiated = false)) {
+                return
             }
         }
-        return false
+        finish()
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (prefs.pictureInPicture && !isInPipMode) {
-            enterPip()
+        if (prefs.pictureInPicture && prefs.resizableFloatingWindow && isCurrentlyPlaying() && !isInPipMode && Settings.canDrawOverlays(this)) {
+            if (launchFloatingWindow()) return
+        }
+        // On Android 12+ (API 31+), setAutoEnterEnabled handles Home/gesture leave natively;
+        // calling enterPictureInPictureMode again here can fail or throw IllegalStateException.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            if (prefs.pictureInPicture && isCurrentlyPlaying() && !isInPipMode) {
+                enterPip(userInitiated = false)
+            }
         }
     }
 
@@ -435,6 +623,16 @@ class VideoPlayerActivity : ComponentActivity() {
         isEnteringPip = false
         if (isInPictureInPictureMode) {
             wasInPipMode = true
+            // Release orientation lock & keep-screen-on while in PiP so Launcher isn't distorted or lagged
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else if (!isFinishing && !isDestroyed && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (!isRotationLockedState) {
+                applyOrientationPreference(prefs.defaultOrientation)
+            }
+            updateSystemBars(newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE)
+            updatePipParams()
         }
     }
 
@@ -442,6 +640,7 @@ class VideoPlayerActivity : ComponentActivity() {
         super.onResume()
         if (!isInPipMode) {
             wasInPipMode = false
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
         updatePipParams()
     }
@@ -461,13 +660,20 @@ class VideoPlayerActivity : ComponentActivity() {
             return
         }
 
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
         if (wasInPipMode && !isInPipMode) {
-            // User closed the PiP window ('X' clicked on PiP overlay)
-            finish()
+            // User closed the PiP window ('X' clicked on PiP overlay): stop decoder immediately and remove task
+            wasInPipMode = false
+            engine?.pause()
+            engine?.detachVideoLayout()
+            abandonAudioFocus()
+            finishAndRemoveTask()
             return
         }
 
         if (isFinishing) {
+            engine?.pause()
             engine?.detachVideoLayout()
         }
 
@@ -479,11 +685,16 @@ class VideoPlayerActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         try {
             unregisterReceiver(noisyReceiver)
         } catch (_: Exception) {}
+        try {
+            unregisterReceiver(pipActionReceiver)
+        } catch (_: Exception) {}
 
         abandonAudioFocus()
+        videoLayoutRef = null
         engine?.release()
         engine = null
     }
@@ -557,8 +768,6 @@ class VideoPlayerActivity : ComponentActivity() {
 
         // State flows from engine
         val playbackState by playerEngine.playbackState.collectAsState()
-        val currentPosition by playerEngine.currentPosition.collectAsState()
-        val duration by playerEngine.duration.collectAsState()
         val audioTracks by playerEngine.audioTracks.collectAsState()
         val subtitleTracks by playerEngine.subtitleTracks.collectAsState()
         val selectedAudioTrackId by playerEngine.selectedAudioTrackId.collectAsState()
@@ -568,10 +777,8 @@ class VideoPlayerActivity : ComponentActivity() {
         val videoWidth by playerEngine.videoWidth.collectAsState()
         val videoHeight by playerEngine.videoHeight.collectAsState()
 
-        LaunchedEffect(videoWidth, videoHeight) {
-            if (videoWidth > 0 && videoHeight > 0) {
-                updatePipParams()
-            }
+        LaunchedEffect(videoWidth, videoHeight, playbackState) {
+            updatePipParams()
         }
 
         // UI state
@@ -583,6 +790,14 @@ class VideoPlayerActivity : ComponentActivity() {
         var showAudioSheet by remember { mutableStateOf(false) }
         var showSubtitleSheet by remember { mutableStateOf(false) }
         var showSettingsSheet by remember { mutableStateOf(false) }
+
+        LaunchedEffect(isInPipMode) {
+            if (isInPipMode) {
+                showAudioSheet = false
+                showSubtitleSheet = false
+                showSettingsSheet = false
+            }
+        }
 
         // Gestures state
         var hudBrightness by remember { mutableStateOf<Float?>(null) }
@@ -654,10 +869,17 @@ class VideoPlayerActivity : ComponentActivity() {
             AndroidView(
                 factory = { ctx ->
                     VLCVideoLayout(ctx).apply {
+                        videoLayoutRef = this
                         playerEngine.attachVideoLayout(this)
+                        addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+                            if ((r - l) != (or - ol) || (b - t) != (ob - ot)) {
+                                post { playerEngine.refreshVideoSurface() }
+                            }
+                        }
                     }
                 },
                 update = { layout ->
+                    videoLayoutRef = layout
                     playerEngine.attachVideoLayout(layout)
                 },
                 modifier = Modifier.fillMaxSize()
@@ -669,6 +891,8 @@ class VideoPlayerActivity : ComponentActivity() {
 
             // Gesture surface overlay (only when controls are not locked and not in PiP)
             if (!isInPipMode) {
+                val currentPosition by playerEngine.currentPosition.collectAsState()
+                val duration by playerEngine.duration.collectAsState()
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -871,7 +1095,7 @@ class VideoPlayerActivity : ComponentActivity() {
                     hasNext = playlistIndex < playlist.size - 1,
                     hasPrevious = playlistIndex > 0,
                     onToggleControls = { isControlsVisible = !isControlsVisible },
-                    onBackClick = { finish() },
+                    onBackClick = { exitOrMinimizeToPip() },
                     onPlayPauseClick = {
                         if (isPlaying) {
                             playerEngine.pause()
@@ -899,7 +1123,13 @@ class VideoPlayerActivity : ComponentActivity() {
                     onLockToggle = { isControlsLocked = !isControlsLocked },
                     onAudioClick = { showAudioSheet = true },
                     onSubtitleClick = { showSubtitleSheet = true },
-                    onPipClick = { enterPip() },
+                    onPipClick = {
+                        if (prefs.resizableFloatingWindow && Settings.canDrawOverlays(this@VideoPlayerActivity)) {
+                            launchFloatingWindow()
+                        } else {
+                            enterPip(userInitiated = true)
+                        }
+                    },
                     onAspectClick = {
                         val nextAspect = when (aspectRatio) {
                             VideoAspectRatio.FIT -> VideoAspectRatio.FILL
@@ -914,6 +1144,7 @@ class VideoPlayerActivity : ComponentActivity() {
                     onSettingsClick = { showSettingsSheet = true },
                     onRotationLockToggle = {
                         isRotationLocked = !isRotationLocked
+                        isRotationLockedState = isRotationLocked
                         if (isRotationLocked) {
                             // Lock to current orientation
                             val currConfig = resources.configuration.orientation
@@ -1069,6 +1300,11 @@ class VideoPlayerActivity : ComponentActivity() {
                     onSetHw = { hw ->
                         prefs.hwAcceleration = hw
                         playerEngine.setHardwareAcceleration(hw)
+                    },
+                    onPipSettingChanged = { updatePipParams() },
+                    onOpenFloatingWindow = {
+                        showSettingsSheet = false
+                        launchFloatingWindow()
                     },
                     onDismissRequest = { showSettingsSheet = false }
                 )

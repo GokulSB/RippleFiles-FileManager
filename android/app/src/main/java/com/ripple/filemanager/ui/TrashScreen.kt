@@ -4,15 +4,19 @@ import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import com.ripple.filemanager.ui.expressive.ExpressiveMotion
+import com.ripple.filemanager.ui.expressive.pressScale
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -216,7 +220,10 @@ fun TrashScreen(
                                 ) { _, file ->
                                     TrashListRow(
                                         file = file,
-                                        modifier = Modifier.animateItem(fadeInSpec = null),
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = if (reduced) snap() else ExpressiveMotion.IntOffsetSpringSpec
+                                        ),
                                         onRestore = {
                                             file.encodedTrashName?.let {
                                                 onAction(AppAction.RestoreTrashFiles(listOf(it)))
@@ -244,7 +251,10 @@ fun TrashScreen(
                                 ) { _, file ->
                                     TrashGridCard(
                                         file = file,
-                                        modifier = Modifier.animateItem(fadeInSpec = null),
+                                        modifier = Modifier.animateItem(
+                                            fadeInSpec = null,
+                                            placementSpec = if (reduced) snap() else ExpressiveMotion.IntOffsetSpringSpec
+                                        ),
                                         onRestore = {
                                             file.encodedTrashName?.let {
                                                 onAction(AppAction.RestoreTrashFiles(listOf(it)))
@@ -325,7 +335,12 @@ fun TrashScreen(
                         Text("Enable recycle bin", color = colors.text, fontFamily = LocalAppFont.current)
                         ExpressiveSwitch(checked = isEnabled, onCheckedChange = { isEnabled = it })
                     }
-                    if (isEnabled) {
+                    val trashReduced = ExpressiveMotion.isReducedMotion()
+                    AnimatedVisibility(
+                        visible = isEnabled,
+                        enter = ExpressiveMotion.expandFadeEnter(trashReduced),
+                        exit = ExpressiveMotion.shrinkFadeExit(trashReduced)
+                    ) {
                         OutlinedTextField(
                             value = retentionValue,
                             onValueChange = { if (it.isEmpty() || it.all { c -> c.isDigit() }) retentionValue = it },
@@ -371,13 +386,18 @@ private fun TrashListRow(
     val roundness = LocalCornerRoundness.current
     val rowShape = RoundedCornerShape((26f * (roundness * 2).coerceIn(0f, 2f)).dp)
     var menuExpanded by remember { mutableStateOf(false) }
+    val rowInteraction = remember { MutableInteractionSource() }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .pressScale(pressedScale = 0.985f, interactionSource = rowInteraction)
             .clip(rowShape)
             .background(colors.card)
-            .clickable { menuExpanded = true }
+            .clickable(
+                interactionSource = rowInteraction,
+                indication = LocalIndication.current
+            ) { menuExpanded = true }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -450,13 +470,19 @@ private fun TrashGridCard(
 ) {
     val colors = ExpressiveTheme.colors
     var menuExpanded by remember { mutableStateOf(false) }
+    val cardInteraction = remember { MutableInteractionSource() }
 
     Card(
         shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(containerColor = colors.card),
         modifier = modifier
             .fillMaxWidth()
-            .clickable { menuExpanded = true }
+            .pressScale(pressedScale = 0.97f, interactionSource = cardInteraction)
+            .clip(RoundedCornerShape(26.dp))
+            .clickable(
+                interactionSource = cardInteraction,
+                indication = LocalIndication.current
+            ) { menuExpanded = true }
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
             // 4:3 thumbnail box

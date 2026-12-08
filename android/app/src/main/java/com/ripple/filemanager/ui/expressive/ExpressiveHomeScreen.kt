@@ -3,18 +3,23 @@ package com.ripple.filemanager.ui.expressive
 import android.content.Context
 import android.os.Environment
 import android.text.format.DateFormat
+import androidx.compose.animation.*
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -62,6 +67,11 @@ import kotlin.math.sin
 import android.animation.ValueAnimator
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.filled.ChevronRight
@@ -138,6 +148,7 @@ fun ExpressiveHomeScreen(
         }
     } else Modifier
 
+    val reduced = ExpressiveMotion.isReducedMotion()
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -153,7 +164,7 @@ fun ExpressiveHomeScreen(
                 onQueryChange = { onAction(AppAction.SetQuery(it)) },
                 onMenuClick = onMenuClick,
                 onTrashClick = onTrashClick,
-                onAiSearchClick = onOrganiseClick
+                onAiSearchClick = { onAction(AppAction.SetAiSearchSheetVisible(true)) }
             )
         }
 
@@ -163,7 +174,12 @@ fun ExpressiveHomeScreen(
                 ExpressiveStorageCard(
                     state = state,
                     onOpenStorageSwitcher = { showStorageSheet = true },
-                    onAction = onAction
+                    onAction = onAction,
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = if (reduced) snap() else ExpressiveMotion.FastTween,
+                        fadeOutSpec = if (reduced) snap() else ExpressiveMotion.FadeTween,
+                        placementSpec = if (reduced) snap() else ExpressiveMotion.IntOffsetSpringSpec
+                    )
                 )
             }
 
@@ -171,42 +187,105 @@ fun ExpressiveHomeScreen(
             item(key = "categories") {
                 ExpressiveCategoriesSection(
                     state = state,
-                    onAction = onAction
+                    onAction = onAction,
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = if (reduced) snap() else ExpressiveMotion.FastTween,
+                        fadeOutSpec = if (reduced) snap() else ExpressiveMotion.FadeTween,
+                        placementSpec = if (reduced) snap() else ExpressiveMotion.IntOffsetSpringSpec
+                    )
                 )
             }
         }
 
         // 4. Section Title (Search results vs Recent files)
+        val showFilesSection = state.query.isNotEmpty() || state.showRecentFiles
+        if (showFilesSection) {
         item(key = "files_title") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .animateItem(
+                        placementSpec = if (reduced) snap() else ExpressiveMotion.IntOffsetSpringSpec
+                    )
                     .padding(end = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SectionTitle(
-                    title = if (state.query.isNotEmpty()) "Search results (${state.files.size})" else "Recent files"
+                Text(
+                    text = if (state.query.isNotEmpty()) "Search results (${state.files.size})" else "Recent files",
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = LocalAppFont.current,
+                    letterSpacing = (-0.5).sp,
+                    color = colors.text
                 )
-                if (state.query.isEmpty() && state.recentFiles.isNotEmpty()) {
-                    TextButton(
+                AnimatedVisibility(
+                    visible = state.query.isEmpty() && state.recentFiles.isNotEmpty(),
+                    enter = ExpressiveMotion.popEnter(reduced),
+                    exit = ExpressiveMotion.popExit(reduced)
+                ) {
+                    val clearInteraction = remember { MutableInteractionSource() }
+                    FilledTonalButton(
                         onClick = { showClearRecentsConfirm = true },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        interactionSource = clearInteraction,
+                        modifier = Modifier
+                            .height(40.dp)
+                            .pressScale(pressedScale = 0.94f, interactionSource = clearInteraction),
+                        contentPadding = PaddingValues(horizontal = 18.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = colors.container,
+                            contentColor = colors.accent
+                        )
                     ) {
                         Text(
                             text = "Clear all",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
                             fontFamily = LocalAppFont.current,
-                            color = colors.muted
+                            color = colors.accent
                         )
                     }
                 }
             }
         }
 
+        if (state.aiSearchBadges.isNotEmpty()) {
+            item(key = "ai_badges") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateItem(
+                            placementSpec = if (reduced) snap() else ExpressiveMotion.IntOffsetSpringSpec,
+                            fadeInSpec = if (reduced) snap() else ExpressiveMotion.FastTween,
+                            fadeOutSpec = if (reduced) snap() else ExpressiveMotion.FadeTween
+                        )
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    state.aiSearchBadges.forEach { badge ->
+                        ExpressiveChip(
+                            label = badge,
+                            selected = true,
+                            icon = Icons.Default.AutoAwesome,
+                            onClick = { onAction(AppAction.SetAiSearchSheetVisible(true)) }
+                        )
+                    }
+                    ExpressiveChip(
+                        label = "Clear AI",
+                        selected = false,
+                        icon = Icons.Default.Close,
+                        onClick = { onAction(AppAction.ClearAiSearch) }
+                    )
+                }
+            }
+        }
+
         // 5. Section Container with rows
         item(key = "files_container") {
+            val containerAnimMod = Modifier.animateItem(
+                placementSpec = if (reduced) snap() else ExpressiveMotion.IntOffsetSpringSpec
+            )
             val displayedFiles = if (state.query.isNotEmpty()) {
                 state.files
             } else {
@@ -284,28 +363,70 @@ fun ExpressiveHomeScreen(
                     }
                 }
             } else {
+                Column(
+                    modifier = containerAnimMod.animateContentSize(
+                        animationSpec = if (reduced) snap() else ExpressiveMotion.IntSizeSpringSpec
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    displayedFiles.forEachIndexed { index, file ->
+                        key(file.id) {
+                            ExpressiveRecentFileRow(
+                                file = file,
+                                isSelected = state.selectedFiles.contains(file.id),
+                                onSelect = { onAction(AppAction.ToggleSelection(file.id)) },
+                                onClick = { onFileClick(file) },
+                                onMenuClick = { onFileMenuClick(file) },
+                                onRemoveClick = if (state.query.isEmpty()) {
+                                    { onAction(AppAction.RemoveRecentFile(file.path)) }
+                                } else null,
+                                containerShape = recentGroupShape(index, displayedFiles.size),
+                                containerColor = colors.container
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        } else if (!state.hasStoragePermission && state.query.isEmpty()) {
+            item(key = "storage_permission_prompt") {
                 SectionContainer {
-                    InnerCard(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-                        Column {
-                            displayedFiles.forEachIndexed { index, file ->
-                                ExpressiveRecentFileRow(
-                                    file = file,
-                                    isSelected = state.selectedFiles.contains(file.id),
-                                    onSelect = { onAction(AppAction.ToggleSelection(file.id)) },
-                                    onClick = { onFileClick(file) },
-                                    onMenuClick = { onFileMenuClick(file) },
-                                    onRemoveClick = if (state.query.isEmpty()) {
-                                        { onAction(AppAction.RemoveRecentFile(file.path)) }
-                                    } else null
+                    InnerCard {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CookieIcon(
+                                icon = Icons.Outlined.FolderShared,
+                                bgColor = ExpressiveTokens.PastelCoral,
+                                size = 52.dp,
+                                lobes = 8
+                            )
+                            Text(
+                                text = stringResource(R.string.permission_dialog_title),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.text,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = stringResource(R.string.permission_dialog_message),
+                                fontSize = 13.sp,
+                                color = colors.muted,
+                                textAlign = TextAlign.Center
+                            )
+                            Button(
+                                onClick = { onAction(AppAction.RequestStorageAccess) },
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.accent,
+                                    contentColor = colors.ink
                                 )
-                                if (index < displayedFiles.size - 1) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(1.dp)
-                                            .background(colors.line.copy(alpha = colors.lineAlpha))
-                                    )
-                                }
+                            ) {
+                                Text(stringResource(R.string.permission_grant_access), fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -404,26 +525,104 @@ fun ExpressiveHomeHeader(
     onAiSearchClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = ExpressiveTheme.colors
     val currentDateStr = remember {
         DateFormat.format("EEEE, MMM d", Date()).toString()
     }
+    val scale = (LocalCornerRoundness.current * 2).coerceIn(0f, 2f)
 
-    ExpressiveScreenHeader(
-        title = stringResource(R.string.app_name_brand),
-        subtitle = currentDateStr,
-        modifier = modifier,
-        leftIcon = Icons.Default.Menu,
-        onLeftClick = onMenuClick,
-        leftDescription = "Open menu",
-        rightIcon = Icons.Outlined.Delete,
-        onRightClick = onTrashClick,
-        rightDescription = "Open trash",
-        showSearch = true,
-        query = query,
-        onQueryChange = onQueryChange,
-        searchPlaceholder = stringResource(R.string.search_files_hint),
-        onAiSearchClick = onAiSearchClick
-    )
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            HomeHeaderButton(
+                icon = Icons.Default.Menu,
+                description = "Open menu",
+                shape = cornerShape(18f),
+                tint = colors.text,
+                onClick = onMenuClick
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.app_name_brand),
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = LocalAppFont.current,
+                    letterSpacing = (-1).sp,
+                    color = colors.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = currentDateStr,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = LocalAppFont.current,
+                    color = colors.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            HomeHeaderButton(
+                icon = Icons.Outlined.Delete,
+                description = "Open trash",
+                shape = roundShape(),
+                tint = colors.accent,
+                onClick = onTrashClick
+            )
+        }
+
+        // Search bar following active SearchBarStyle and corner radius settings
+        ExpressiveSearchBar(
+            query = query,
+            onQueryChange = onQueryChange,
+            placeholder = stringResource(R.string.search_files_hint),
+            onAiSearchClick = onAiSearchClick,
+            height = 60.dp
+        )
+    }
+}
+
+@Composable
+private fun HomeHeaderButton(
+    icon: ImageVector,
+    description: String,
+    shape: Shape,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    val colors = ExpressiveTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .size(52.dp)
+            .pressScale(pressedScale = 0.92f, interactionSource = interactionSource)
+            .clip(shape)
+            .background(colors.container)
+            .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = tint,
+            modifier = Modifier.size(24.dp)
+        )
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -686,37 +885,54 @@ fun ExpressiveStorageCard(
         }
     }
 
+    val heroScale = (LocalCornerRoundness.current * 2).coerceIn(0f, 2f)
+    val heroShape = RoundedCornerShape(
+        topStart = (40f * cornerScale(0)).dp,
+        topEnd = (40f * cornerScale(1)).dp,
+        bottomEnd = (40f * cornerScale(2)).dp,
+        bottomStart = (12f * cornerScale(3)).dp
+    )
+
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        SectionContainer {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier.fillMaxWidth()
-                ) { pageIndex ->
-                    val storage = storages.getOrElse(pageIndex) { storages[0] }
-                    val totalGb = storage.totalGb.coerceAtLeast(0.1f)
-                    val freeGb = storage.freeGb.coerceAtLeast(0f)
-                    val usedGb = (totalGb - freeGb).coerceAtLeast(0f)
-                    val usedPercent = ((usedGb / totalGb) * 100).toInt().coerceIn(0, 100)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxWidth()
+            ) { pageIndex ->
+                val storage = storages.getOrElse(pageIndex) { storages[0] }
+                val totalGb = storage.totalGb.coerceAtLeast(0.1f)
+                val freeGb = storage.freeGb.coerceAtLeast(0f)
+                val usedGb = (totalGb - freeGb).coerceAtLeast(0f)
+                val usedPercent = ((usedGb / totalGb) * 100).toInt().coerceIn(0, 100)
 
-                    val pageOffset = ((pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction).let { kotlin.math.abs(it) }
-                    val cardModifier = if (reduced) {
-                        Modifier
-                    } else {
-                        Modifier.graphicsLayer {
-                            val scale = 1f - (pageOffset * 0.05f).coerceIn(0f, 0.05f)
-                            val alpha = 1f - (pageOffset * 0.35f).coerceIn(0f, 0.35f)
-                            scaleX = scale
-                            scaleY = scale
-                            this.alpha = alpha
-                        }
+                val pageOffset = ((pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction).let { kotlin.math.abs(it) }
+                val cardModifier = if (reduced) {
+                    Modifier
+                } else {
+                    Modifier.graphicsLayer {
+                        val scale = 1f - (pageOffset * 0.05f).coerceIn(0f, 0.05f)
+                        val alpha = 1f - (pageOffset * 0.35f).coerceIn(0f, 0.35f)
+                        scaleX = scale
+                        scaleY = scale
+                        this.alpha = alpha
                     }
+                }
 
-                    InnerCard(
-                        modifier = cardModifier.clickable {
+                val cardInteraction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = cardModifier
+                        .fillMaxWidth()
+                        .pressScale(pressedScale = 0.98f, interactionSource = cardInteraction)
+                        .clip(heroShape)
+                        .background(colors.card)
+                        .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), heroShape)
+                        .clickable(
+                            interactionSource = cardInteraction,
+                            indication = LocalIndication.current
+                        ) {
                             val stId = com.ripple.filemanager.getStorageIdForLocation(
                                 storage.location,
                                 state.sdCardPath,
@@ -725,168 +941,169 @@ fun ExpressiveStorageCard(
                             )
                             onAction(AppAction.SwitchToStorage(stId, storage.location))
                         }
+                        .padding(20.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // Left: 78dp Cookie Gauge with 24 dots
-                            StorageDotsGauge(
-                                usedPercent = usedPercent,
-                                gaugeColor = storage.gaugeColor,
-                                modifier = Modifier.size(78.dp)
-                            )
+                        // Left: 104dp Cookie Gauge with 24 dots
+                        StorageDotsGauge(
+                            usedPercent = usedPercent,
+                            gaugeColor = storage.gaugeColor,
+                            modifier = Modifier.size(104.dp),
+                            percentTextSize = 26.sp
+                        )
 
-                            Spacer(modifier = Modifier.width(16.dp))
+                        Spacer(modifier = Modifier.width(16.dp))
 
-                            // Right: Big thin free-space number + "GB free" pill, tappable storage name line, 8dp meter
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        // Right: Big thin free-space number + "GB free" pill, tappable storage name line, 8dp meter
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "%.1f".format(freeGb),
+                                    fontSize = 40.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = LocalAppFont.current,
+                                    style = TextStyle(fontFeatureSettings = "tnum", letterSpacing = (-1.2).sp),
+                                    color = colors.text
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(colors.sand)
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Text(
-                                        text = "%.1f".format(freeGb),
-                                        fontSize = 32.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                        text = stringResource(R.string.storage_gb_free),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
                                         fontFamily = LocalAppFont.current,
-                                        style = TextStyle(fontFeatureSettings = "tnum", letterSpacing = (-0.4).sp),
-                                        color = colors.text
+                                        color = colors.ink
                                     )
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(colors.sand)
-                                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.storage_gb_free),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = LocalAppFont.current,
-                                            color = colors.ink
-                                        )
-                                    }
                                 }
+                            }
 
-                                Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(4.dp))
 
-                                // Tappable storage name line: "<storage name> · X of Y GB ▾"
+                            // Tappable storage name line: "<storage name> · X of Y GB ▾"
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = onOpenStorageSwitcher)
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.used_of_storage,
+                                        storage.name,
+                                        "%.1f".format(usedGb),
+                                        "%.1f".format(totalGb)
+                                    ),
+                                    fontSize = 12.sp,
+                                    fontFamily = LocalAppFont.current,
+                                    color = colors.muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.ArrowDropDown,
+                                    contentDescription = stringResource(R.string.switch_storage),
+                                    tint = colors.muted,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            val cleaner = if (storage.id == "internal") state.cleanerData else null
+                            if (cleaner != null && cleaner.totalStorageBytes > 0L) {
+                                val totalBytesF = cleaner.totalStorageBytes.toFloat().coerceAtLeast(1f)
+                                val segments = listOf(
+                                    cleaner.images.totalSizeBytes to ExpressiveTokens.PastelLilac,
+                                    cleaner.videos.totalSizeBytes to ExpressiveTokens.PastelPeach,
+                                    cleaner.audio.totalSizeBytes to ExpressiveTokens.categoryPastel("audio"),
+                                    cleaner.documents.totalSizeBytes to ExpressiveTokens.PastelSky,
+                                    cleaner.apps.totalSizeBytes to ExpressiveTokens.PastelSage
+                                ).filter { it.first > 0L }
+                                val trackedBytes = segments.sumOf { it.first }
+                                val usedTotalBytes = (cleaner.totalStorageBytes - cleaner.freeStorageBytes).coerceAtLeast(0L)
+                                val otherBytes = (usedTotalBytes - trackedBytes).coerceAtLeast(0L)
+                                val allSegments = if (otherBytes > 0L) {
+                                    segments + (otherBytes to colors.accent.copy(alpha = 0.72f))
+                                } else {
+                                    segments
+                                }
+                                val freeWeight = (cleaner.freeStorageBytes / totalBytesF).coerceAtLeast(0.02f)
+
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable(onClick = onOpenStorageSwitcher)
-                                        .padding(vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .fillMaxWidth()
+                                        .height(12.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.insetCard),
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    Text(
-                                        text = stringResource(
-                                            R.string.used_of_storage,
-                                            storage.name,
-                                            "%.1f".format(usedGb),
-                                            "%.1f".format(totalGb)
-                                        ),
-                                        fontSize = 12.sp,
-                                        fontFamily = LocalAppFont.current,
-                                        color = colors.muted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Default.ArrowDropDown,
-                                        contentDescription = stringResource(R.string.switch_storage),
-                                        tint = colors.muted,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.height(8.dp))
-
-                                val cleaner = if (storage.id == "internal") state.cleanerData else null
-                                if (cleaner != null && cleaner.totalStorageBytes > 0L) {
-                                    val totalBytesF = cleaner.totalStorageBytes.toFloat().coerceAtLeast(1f)
-                                    val segments = listOf(
-                                        cleaner.images.totalSizeBytes to ExpressiveTokens.PastelLilac,
-                                        cleaner.videos.totalSizeBytes to ExpressiveTokens.PastelPeach,
-                                        cleaner.audio.totalSizeBytes to ExpressiveTokens.categoryPastel("audio"),
-                                        cleaner.documents.totalSizeBytes to ExpressiveTokens.PastelSky,
-                                        cleaner.apps.totalSizeBytes to ExpressiveTokens.PastelSage
-                                    ).filter { it.first > 0L }
-                                    val trackedBytes = segments.sumOf { it.first }
-                                    val usedTotalBytes = (cleaner.totalStorageBytes - cleaner.freeStorageBytes).coerceAtLeast(0L)
-                                    val otherBytes = (usedTotalBytes - trackedBytes).coerceAtLeast(0L)
-                                    val allSegments = if (otherBytes > 0L) {
-                                        segments + (otherBytes to colors.accent.copy(alpha = 0.72f))
-                                    } else {
-                                        segments
+                                    allSegments.forEach { (bytes, segColor) ->
+                                        val frac = (bytes / totalBytesF).coerceAtLeast(0.015f)
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(frac)
+                                                .fillMaxHeight()
+                                                .clip(CircleShape)
+                                                .background(segColor)
+                                        )
                                     }
-                                    val freeWeight = (cleaner.freeStorageBytes / totalBytesF).coerceAtLeast(0.02f)
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(10.dp)
-                                            .clip(CircleShape)
-                                            .background(colors.insetCard),
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        allSegments.forEach { (bytes, segColor) ->
-                                            val frac = (bytes / totalBytesF).coerceAtLeast(0.015f)
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(frac)
-                                                    .fillMaxHeight()
-                                                    .clip(CircleShape)
-                                                    .background(segColor)
-                                            )
-                                        }
-                                        if (freeWeight > 0.01f) {
-                                            Spacer(modifier = Modifier.weight(freeWeight))
-                                        }
+                                    if (freeWeight > 0.01f) {
+                                        Spacer(modifier = Modifier.weight(freeWeight))
                                     }
-                                } else {
-                                    // M3 Expressive Wavy Storage Progress Meter
-                                    ExpressiveWavyLinearProgress(
-                                        progress = (usedPercent / 100f).coerceIn(0.02f, 1f),
-                                        activeColor = colors.accent,
-                                        trackColor = colors.insetCard,
-                                        strokeWidth = 4.dp,
-                                        waveAmplitude = 2.2.dp,
-                                        wavelength = 20.dp
-                                    )
                                 }
+                            } else {
+                                // M3 Expressive Wavy Storage Progress Meter
+                                ExpressiveWavyLinearProgress(
+                                    progress = (usedPercent / 100f).coerceIn(0.02f, 1f),
+                                    activeColor = colors.accent,
+                                    trackColor = colors.insetCard,
+                                    strokeWidth = 6.dp,
+                                    waveAmplitude = 3.dp,
+                                    wavelength = 24.dp
+                                )
                             }
+                        }
 
-                            // If user has >=1 connected cloud storages, add space for chevron button
-                            if (storages.size > 1) {
-                                Spacer(modifier = Modifier.width(36.dp))
-                            }
+                        // If user has >=1 connected cloud storages, add space for chevron button
+                        if (storages.size > 1) {
+                            Spacer(modifier = Modifier.width(36.dp))
                         }
                     }
                 }
+            }
 
-                // If user has >=1 connected cloud storage, show subtle right chevron affordance on right edge
-                if (storages.size > 1) {
-                    CookieIconButton(
-                        onClick = {
-                            coroutineScope.launch {
-                                val next = (pagerState.currentPage + 1) % storages.size
-                                pagerState.animateScrollToPage(
-                                    page = next,
-                                    animationSpec = if (reduced) androidx.compose.animation.core.snap() else ExpressiveMotion.SpringSpec
-                                )
-                            }
-                        },
-                        icon = Icons.Default.ChevronRight,
-                        bgColor = colors.card,
-                        iconTint = colors.muted,
-                        description = "Next storage",
-                        size = 32.dp,
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .padding(end = 12.dp)
-                    )
-                }
+            // If user has >=1 connected cloud storage, show subtle right chevron affordance on right edge
+            if (storages.size > 1) {
+                CookieIconButton(
+                    onClick = {
+                        coroutineScope.launch {
+                            val next = (pagerState.currentPage + 1) % storages.size
+                            pagerState.animateScrollToPage(
+                                page = next,
+                                animationSpec = if (reduced) androidx.compose.animation.core.snap() else ExpressiveMotion.SpringSpec
+                            )
+                        }
+                    },
+                    icon = Icons.Default.ChevronRight,
+                    bgColor = colors.card,
+                    iconTint = colors.muted,
+                    description = "Next storage",
+                    size = 32.dp,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 12.dp)
+                )
             }
         }
 
@@ -933,7 +1150,8 @@ fun ExpressiveStorageCard(
 fun StorageDotsGauge(
     usedPercent: Int,
     modifier: Modifier = Modifier,
-    gaugeColor: Color = ExpressiveTokens.PastelPeach
+    gaugeColor: Color = ExpressiveTokens.PastelPeach,
+    percentTextSize: TextUnit = 15.sp
 ) {
     val colors = ExpressiveTheme.colors
     val totalDots = 24
@@ -962,6 +1180,7 @@ fun StorageDotsGauge(
             val radius = size.minDimension / 2f
             val center = Offset(size.width / 2f, size.height / 2f)
             val currentVisibleDots = (totalDots * animFraction.value).toInt()
+            val dotSize = radius * 0.076f
 
             for (i in 0 until totalDots) {
                 if (i > currentVisibleDots) continue
@@ -981,7 +1200,7 @@ fun StorageDotsGauge(
 
                 drawCircle(
                     color = dotColor,
-                    radius = 2.2.dp.toPx(),
+                    radius = dotSize,
                     center = Offset(dx, dy)
                 )
             }
@@ -990,7 +1209,7 @@ fun StorageDotsGauge(
         // Used percent in the center
         Text(
             text = "$usedPercent%",
-            fontSize = 15.sp,
+            fontSize = percentTextSize,
             fontWeight = FontWeight.Bold,
             style = TextStyle(fontFeatureSettings = "tnum"),
             color = ExpressiveTokens.DarkInk
@@ -1047,36 +1266,58 @@ fun ExpressiveCategoriesSection(
         return formatted.replace(".00", "")
     }
 
-    SectionContainer(modifier = modifier) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Row 1 (4 items)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                categories.take(4).forEach { cat ->
-                    CategoryCookieTile(
-                        item = cat,
-                        subtitle = getCategorySubtitle(cat.filterKey),
-                        onClick = { handleCategoryClick(cat, onAction) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // Row 1: two large tiles (Images, Videos)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            categories.take(2).forEachIndexed { i, cat ->
+                CategoryBentoTile(
+                    item = cat,
+                    subtitle = getCategorySubtitle(cat.filterKey),
+                    onClick = { handleCategoryClick(cat, onAction) },
+                    size = BentoSize.Large,
+                    slot = i,
+                    modifier = Modifier.weight(1f)
+                )
             }
+        }
 
-            // Row 2 (4 items)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                categories.drop(4).take(4).forEach { cat ->
-                    CategoryCookieTile(
-                        item = cat,
-                        subtitle = getCategorySubtitle(cat.filterKey),
-                        onClick = { handleCategoryClick(cat, onAction) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+        // Row 2: four compact tiles (Audio, Docs, Apps, Downloads)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            categories.drop(2).take(4).forEachIndexed { i, cat ->
+                CategoryBentoTile(
+                    item = cat,
+                    subtitle = getCategorySubtitle(cat.filterKey),
+                    onClick = { handleCategoryClick(cat, onAction) },
+                    size = BentoSize.Small,
+                    slot = i,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // Row 3: two wide pills (Archives, Large)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            categories.drop(6).take(2).forEachIndexed { i, cat ->
+                CategoryBentoTile(
+                    item = cat,
+                    subtitle = getCategorySubtitle(cat.filterKey),
+                    onClick = { handleCategoryClick(cat, onAction) },
+                    size = BentoSize.Wide,
+                    slot = i,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }
@@ -1093,76 +1334,212 @@ private fun handleCategoryClick(category: CategoryItem, onAction: (AppAction) ->
     onAction(AppAction.SetLocation("category/${category.filterKey}"))
 }
 
+private enum class BentoSize { Large, Small, Wide }
+
+/** Corner sizes (dp at default roundness) as topStart, topEnd, bottomEnd, bottomStart. */
+private fun bentoCorners(size: BentoSize, slot: Int): FloatArray = when (size) {
+    BentoSize.Large -> if (slot % 2 == 0) floatArrayOf(44f, 44f, 12f, 44f) else floatArrayOf(44f, 44f, 44f, 12f)
+    BentoSize.Small -> when (slot % 4) {
+        0 -> floatArrayOf(30f, 30f, 30f, 30f)
+        1 -> floatArrayOf(50f, 50f, 14f, 50f)
+        2 -> floatArrayOf(30f, 30f, 30f, 30f)
+        else -> floatArrayOf(14f, 50f, 50f, 50f)
+    }
+    BentoSize.Wide -> floatArrayOf(38f, 38f, 38f, 38f)
+}
+
 @Composable
-private fun CategoryCookieTile(
+private fun pressedCorner(rest: Dp, pressed: Boolean): Dp {
+    val reduced = ExpressiveMotion.isReducedMotion()
+    val value by animateDpAsState(
+        targetValue = if (pressed && !reduced) rest * 0.55f else rest,
+        animationSpec = if (reduced) androidx.compose.animation.core.snap() else ExpressiveMotion.DpSpringSpec,
+        label = "bento_corner"
+    )
+    return value
+}
+
+@Composable
+private fun CategoryBentoTile(
     item: CategoryItem,
     subtitle: String,
     onClick: () -> Unit,
+    size: BentoSize,
+    slot: Int,
     modifier: Modifier = Modifier
 ) {
-    val colors = ExpressiveTheme.colors
     val pastel = ExpressiveTokens.categoryPastel(item.pastelKey)
-    val roundness = LocalCornerRoundness.current
-    val tileRadius = (22f * (roundness * 2).coerceIn(0f, 2f)).dp
-    val tileShape = RoundedCornerShape(tileRadius)
-
-    // Tinted card surface: category's accent pastel @ 6% in light mode, 8% in dark mode blended over neutral card color
-    val isDark = colors.bg.luminance() < 0.5f
-    val tintAlpha = if (isDark) 0.08f else 0.06f
-    val tileBg = remember(pastel, colors.card, tintAlpha) {
-        pastel.copy(alpha = tintAlpha).compositeOver(colors.card)
-    }
+    val onPastel = ExpressiveTokens.OnPastel
+    val scale = (LocalCornerRoundness.current * 2).coerceIn(0f, 2f)
+    val corners = remember(size, slot) { bentoCorners(size, slot) }
 
     val interactionSource = remember { MutableInteractionSource() }
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier
-            .expressivePressMorph(
-                restingRadius = tileRadius,
-                pressedRadius = (tileRadius * 0.55f),
-                pressedScale = 0.95f,
-                interactionSource = interactionSource
-            )
-            .background(tileBg)
-            .border(1.dp, colors.line.copy(alpha = colors.lineAlpha * 0.4f), tileShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            )
-            .padding(vertical = 10.dp, horizontal = 2.dp)
-    ) {
-        CookieIcon(
-            icon = item.icon,
-            bgColor = pastel,
-            size = 46.dp,
-            lobes = cookieLobesForName(item.pastelKey)
+    val pressed by interactionSource.collectIsPressedAsState()
+    val reduced = ExpressiveMotion.isReducedMotion()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && !reduced) 0.95f else 1f,
+        animationSpec = if (reduced) androidx.compose.animation.core.snap() else ExpressiveMotion.SpatialFast,
+        label = "bento_press_scale"
+    )
+    val tileShape = RoundedCornerShape(
+        topStart = pressedCorner((corners[0] * cornerScale(0)).dp, pressed),
+        topEnd = pressedCorner((corners[1] * cornerScale(1)).dp, pressed),
+        bottomEnd = pressedCorner((corners[2] * cornerScale(2)).dp, pressed),
+        bottomStart = pressedCorner((corners[3] * cornerScale(3)).dp, pressed)
+    )
+
+    val tileHeight = when (size) {
+        BentoSize.Large -> 128.dp
+        BentoSize.Small -> 112.dp
+        BentoSize.Wide -> 76.dp
+    }
+
+    val base = modifier
+        .height(tileHeight)
+        .graphicsLayer {
+            scaleX = pressScale
+            scaleY = pressScale
+        }
+        .clip(tileShape)
+        .background(pastel)
+        .clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick
         )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = stringResource(item.titleRes),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            fontFamily = LocalAppFont.current,
-            color = colors.text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center
-        )
-        if (subtitle.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(2.dp))
+
+    when (size) {
+        BentoSize.Large -> Column(
+            modifier = base.padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            BentoIconChip(item.icon, pastel, onPastel, 48.dp, roundShape())
+            Column {
+                Text(
+                    text = stringResource(item.titleRes),
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = LocalAppFont.current,
+                    color = onPastel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (subtitle.isNotEmpty()) {
+                    Text(
+                        text = subtitle,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = LocalAppFont.current,
+                        color = onPastel.copy(alpha = 0.8f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        BentoSize.Small -> Column(
+            modifier = base.padding(horizontal = 2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = item.icon,
+                contentDescription = null,
+                tint = onPastel,
+                modifier = Modifier.size(28.dp)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = subtitle,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Normal,
+                text = stringResource(item.titleRes),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
                 fontFamily = LocalAppFont.current,
-                color = colors.muted,
+                color = onPastel,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
+            if (subtitle.isNotEmpty()) {
+                Text(
+                    text = subtitle,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = LocalAppFont.current,
+                    color = onPastel.copy(alpha = 0.8f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+
+        BentoSize.Wide -> Row(
+            modifier = base.padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BentoIconChip(item.icon, pastel, onPastel, 44.dp, roundShape())
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = stringResource(item.titleRes),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = LocalAppFont.current,
+                    color = onPastel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (subtitle.isNotEmpty()) {
+                    Text(
+                        text = subtitle,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = LocalAppFont.current,
+                        color = onPastel.copy(alpha = 0.8f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun BentoIconChip(icon: ImageVector, tint: Color, background: Color, size: Dp, shape: Shape) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(shape)
+            .background(background),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(size * 0.54f)
+        )
+    }
+}
+
+/** Connected-group shape: large outer corners, tight inner corners. */
+@Composable
+private fun recentGroupShape(index: Int, count: Int): RoundedCornerShape {
+    val isFirst = index == 0
+    val isLast = index == count - 1
+    val outerTS = (28f * cornerScale(0)).dp
+    val outerTE = (28f * cornerScale(1)).dp
+    val outerBE = (28f * cornerScale(2)).dp
+    val outerBS = (28f * cornerScale(3)).dp
+    val inner = (8f * ((cornerScale(0) + cornerScale(1) + cornerScale(2) + cornerScale(3)) / 4f)).dp
+    return RoundedCornerShape(
+        topStart = if (isFirst) outerTS else inner,
+        topEnd = if (isFirst) outerTE else inner,
+        bottomEnd = if (isLast) outerBE else inner,
+        bottomStart = if (isLast) outerBS else inner
+    )
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -1177,7 +1554,9 @@ fun ExpressiveRecentFileRow(
     onClick: () -> Unit,
     onMenuClick: () -> Unit,
     onRemoveClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    containerShape: Shape? = null,
+    containerColor: Color = Color.Transparent
 ) {
     val colors = ExpressiveTheme.colors
     val ext = file.name.substringAfterLast('.', "").lowercase()
@@ -1211,26 +1590,45 @@ fun ExpressiveRecentFileRow(
     }
 
     val roundness = LocalCornerRoundness.current
-    val rowShape = RoundedCornerShape((12f * (roundness * 2).coerceIn(0f, 2f)).dp)
+    val rowShape: Shape = containerShape ?: RoundedCornerShape((12f * (roundness * 2).coerceIn(0f, 2f)).dp)
     val reduced = ExpressiveMotion.isReducedMotion()
     val rowBg by androidx.compose.animation.animateColorAsState(
-        targetValue = if (isSelected) colors.card.copy(alpha = 0.6f) else Color.Transparent,
+        targetValue = if (isSelected) {
+            if (containerShape != null) colors.accent.copy(alpha = 0.18f).compositeOver(containerColor)
+            else colors.card.copy(alpha = 0.6f)
+        } else containerColor,
         animationSpec = if (reduced) androidx.compose.animation.core.snap() else ExpressiveMotion.ColorTween,
         label = "recent_row_bg"
     )
 
+    val rowInteraction = remember { MutableInteractionSource() }
     @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .pressScale(pressedScale = 0.985f, interactionSource = rowInteraction)
             .alpha(if (file.isHidden) 0.55f else 1f)
             .clip(rowShape)
             .background(rowBg)
+            .then(
+                if (containerShape != null) {
+                    Modifier.border(
+                        width = if (isSelected) 2.dp else 1.dp,
+                        color = if (isSelected) colors.accent else colors.line.copy(alpha = colors.lineAlpha),
+                        shape = rowShape
+                    )
+                } else Modifier
+            )
             .combinedClickable(
+                interactionSource = rowInteraction,
+                indication = LocalIndication.current,
                 onClick = onClick,
                 onLongClick = onSelect
             )
-            .padding(vertical = 10.dp, horizontal = 4.dp),
+            .padding(
+                vertical = if (containerShape != null) 12.dp else 10.dp,
+                horizontal = if (containerShape != null) 12.dp else 4.dp
+            ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // File thumbnail / icon (tap = toggle selection)
@@ -1246,7 +1644,7 @@ fun ExpressiveRecentFileRow(
             ExpressiveFileThumbnail(
                 file = file,
                 isSelected = isSelected,
-                size = 42.dp,
+                size = if (containerShape != null) 48.dp else 42.dp,
                 lobes = cookieLobesForName(file.name)
             )
         }
@@ -1257,9 +1655,9 @@ fun ExpressiveRecentFileRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = file.name,
-                fontSize = 14.sp,
-                lineHeight = 18.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = if (containerShape != null) 16.sp else 14.sp,
+                lineHeight = 20.sp,
+                fontWeight = if (containerShape != null) FontWeight.SemiBold else FontWeight.Medium,
                 color = colors.text,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis
@@ -1333,7 +1731,7 @@ fun StorageSwitcherBottomSheet(
         sheetState = sheetState,
         dragHandle = null,
         containerColor = colors.container,
-        shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+        shape = RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp)
     ) {
         ExpressiveSheetContent(title = stringResource(R.string.storage_locations)) {
             Column(
@@ -1377,7 +1775,7 @@ fun StorageSwitcherBottomSheet(
                     Button(
                         onClick = onAddConnection,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = cornerShape(20f),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.accent,
                             contentColor = colors.ink
@@ -1394,7 +1792,7 @@ fun StorageSwitcherBottomSheet(
                             onClick = {
                                 storageToDisconnect = activeCloudStorage
                             },
-                            shape = RoundedCornerShape(20.dp),
+                            shape = cornerShape(20f),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = colors.card,
                                 contentColor = MaterialTheme.colorScheme.error

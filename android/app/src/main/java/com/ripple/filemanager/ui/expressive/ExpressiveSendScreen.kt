@@ -11,8 +11,11 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.ripple.filemanager.ui.FilePickerDialog
+import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -176,6 +179,7 @@ fun ExpressiveSendScreen(
         }
     }
 
+    val reduced = ExpressiveMotion.isReducedMotion()
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -183,7 +187,7 @@ fun ExpressiveSendScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp),
         contentPadding = PaddingValues(bottom = 130.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
     ) {
-        item {
+        item(key = "send_header") {
             ExpressiveScreenHeader(
                 title = stringResource(R.string.send_and_receive),
                 subtitle = stringResource(R.string.settings_nearby_share),
@@ -200,8 +204,12 @@ fun ExpressiveSendScreen(
         // Active Transfer Progress Card (if any transfer is ongoing)
         if (state.activeNearbyTransfer != null) {
             val session = state.activeNearbyTransfer
-            item {
-                SectionContainer {
+            item(key = "active_transfer") {
+                SectionContainer(
+                    modifier = Modifier.animateItem(
+                        placementSpec = if (reduced) snap() else ExpressiveMotion.IntOffsetSpringSpec
+                    )
+                ) {
                     InnerCard {
                         Column(modifier = Modifier.fillMaxWidth().padding(4.dp)) {
                             Row(
@@ -312,8 +320,12 @@ fun ExpressiveSendScreen(
         }
 
         // Radar Box
-        item {
-            SectionContainer {
+        item(key = "radar_box") {
+            SectionContainer(
+                modifier = Modifier.animateItem(
+                    placementSpec = if (reduced) snap() else ExpressiveMotion.IntOffsetSpringSpec
+                )
+            ) {
                 InnerCard(contentPadding = PaddingValues(0.dp)) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -340,8 +352,12 @@ fun ExpressiveSendScreen(
 
         // Staged Files Section
         if (state.stagedNearbyFiles.isNotEmpty()) {
-            item {
-                SectionContainer {
+            item(key = "staged_files") {
+                SectionContainer(
+                    modifier = Modifier.animateItem(
+                        placementSpec = if (reduced) snap() else ExpressiveMotion.IntOffsetSpringSpec
+                    )
+                ) {
                     InnerCard {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Row(
@@ -372,9 +388,12 @@ fun ExpressiveSendScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                items(state.stagedNearbyFiles) { fileItem ->
+                                items(state.stagedNearbyFiles, key = { it.path }) { fileItem ->
                                     Row(
                                         modifier = Modifier
+                                            .animateItem(
+                                                placementSpec = if (reduced) snap() else ExpressiveMotion.IntOffsetSpringSpec
+                                            )
                                             .clip(RoundedCornerShape(14.dp))
                                             .background(colors.insetCard)
                                             .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -416,8 +435,12 @@ fun ExpressiveSendScreen(
                 }
             }
         } else {
-            item {
-                SectionContainer {
+            item(key = "choose_files") {
+                SectionContainer(
+                    modifier = Modifier.animateItem(
+                        placementSpec = if (reduced) snap() else ExpressiveMotion.IntOffsetSpringSpec
+                    )
+                ) {
                     InnerCard {
                         Row(
                             modifier = Modifier
@@ -465,8 +488,12 @@ fun ExpressiveSendScreen(
         }
 
         // Receive Row with ExpressiveSwitch
-        item {
-            SectionContainer {
+        item(key = "receive_toggle") {
+            SectionContainer(
+                modifier = Modifier.animateItem(
+                    placementSpec = if (reduced) snap() else ExpressiveMotion.IntOffsetSpringSpec
+                )
+            ) {
                 InnerCard {
                     Row(
                         modifier = Modifier
@@ -514,12 +541,25 @@ fun ExpressiveSendScreen(
         }
 
         // Nearby Devices Section
-        item {
-            SectionTitle(title = stringResource(R.string.nearby_devices, state.nearbyPeers.size))
+        item(key = "peers_title") {
+            SectionTitle(
+                title = stringResource(R.string.nearby_devices, state.nearbyPeers.size),
+                modifier = Modifier.animateItem(
+                    placementSpec = if (reduced) snap() else ExpressiveMotion.IntOffsetSpringSpec
+                )
+            )
         }
 
-        item {
-            SectionContainer {
+        item(key = "peers_list") {
+            SectionContainer(
+                modifier = Modifier
+                    .animateItem(
+                        placementSpec = if (reduced) snap() else ExpressiveMotion.IntOffsetSpringSpec
+                    )
+                    .animateContentSize(
+                        animationSpec = if (reduced) snap() else ExpressiveMotion.IntSizeSpringSpec
+                    )
+            ) {
                 if (state.nearbyPeers.isEmpty()) {
                     InnerCard {
                         Box(
@@ -550,12 +590,17 @@ fun ExpressiveSendScreen(
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         state.nearbyPeers.forEach { peer ->
+                            val peerInteraction = remember { MutableInteractionSource() }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(26.dp))
+                                    .pressScale(pressedScale = 0.97f, interactionSource = peerInteraction)
+                                    .clip(cornerShape(26f))
                                     .background(colors.card)
-                                    .clickable {
+                                    .clickable(
+                                        interactionSource = peerInteraction,
+                                        indication = LocalIndication.current
+                                    ) {
                                         if (state.stagedNearbyFiles.isEmpty()) {
                                             showFilePicker = true
                                         } else {
@@ -727,11 +772,16 @@ private fun RadarCanvas(
             val offsetX = (cos(angleRad) * (maxRVal * ringFraction)).dp
             val offsetY = (sin(angleRad) * (maxRVal * ringFraction)).dp
 
+            val radarPeerInteraction = remember { MutableInteractionSource() }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .offset(x = offsetX, y = offsetY)
-                    .clickable { onPeerClick(peer) }
+                    .pressScale(pressedScale = 0.92f, interactionSource = radarPeerInteraction)
+                    .clickable(
+                        interactionSource = radarPeerInteraction,
+                        indication = null
+                    ) { onPeerClick(peer) }
             ) {
                 CookieIcon(
                     icon = getDeviceIcon(peer.deviceType),

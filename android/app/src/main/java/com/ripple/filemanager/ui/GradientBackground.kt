@@ -144,57 +144,59 @@ fun rememberAuroraColors(): AuroraColors {
 
 fun Modifier.appGradientBackground(): Modifier = composed {
     val exprColors = com.ripple.filemanager.ui.expressive.LocalExpressiveColors.current
+    val isPure = exprColors.isPureBlack || exprColors.isPureWhite
     val isAmoled = exprColors.isAmoled
     val fallback = if (isAmoled) Color(0xFF000000) else Color(0xFF1B1210)
     val bg = if (exprColors.bg != Color.Unspecified) exprColors.bg else fallback
     val textColor = if (exprColors.text != Color.Unspecified) exprColors.text else Color(0xFFFFE4DC)
     val baseGlow = if (exprColors.glow != Color.Unspecified) exprColors.glow else Color(0xFF7A4A3F)
-    val glowColor = if (isAmoled) baseGlow.copy(alpha = baseGlow.alpha * 0.50f) else baseGlow
+    val glowColor = if (isPure) Color.Transparent else if (isAmoled) baseGlow.copy(alpha = baseGlow.alpha * 0.50f) else baseGlow
     val radiusScale = if (isAmoled) 0.82f else 1.0f
     val lineStrokeColor = if (exprColors.line != Color.Unspecified) exprColors.line.copy(alpha = exprColors.lineAlpha) else textColor.copy(alpha = 0.14f)
     this.drawWithCache {
         onDrawBehind {
             drawRect(color = bg)
-
-            // Layer 1: Radial gradient centered at top-right corner (~90% width, 0% height), radius ~46% of height
-            val trCenter = Offset(size.width * 0.90f, 0f)
-            val trRadius = size.height * 0.46f * radiusScale
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(glowColor, Color.Transparent),
-                    center = trCenter,
-                    radius = trRadius
-                ),
-                radius = trRadius,
-                center = trCenter
-            )
-
-            // Layer 2: Second faint radial gradient top-left (~10% width, 0% height), ~35% opacity, radius ~30% of height
-            val tlCenter = Offset(size.width * 0.10f, 0f)
-            val tlRadius = size.height * 0.30f * radiusScale
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(glowColor.copy(alpha = glowColor.alpha * 0.35f), Color.Transparent),
-                    center = tlCenter,
-                    radius = tlRadius
-                ),
-                radius = tlRadius,
-                center = tlCenter
-            )
-
-            // Layer 3: Concentric ring outlines, stroke colour = line colour at lineAlpha, stroke width ~1.4dp, drawn off-canvas bottom-right
-            val brCenter = Offset(size.width * 1.05f, size.height * 0.95f)
-            val maxRadius = size.width * 0.90f
-            val ringCount = 5
-            val strokeWidthPx = 1.4f.dp.toPx()
-            for (i in 1..ringCount) {
-                val r = maxRadius * (i.toFloat() / ringCount)
+            if (!isPure) {
+                // Layer 1: Radial gradient centered at top-right corner (~90% width, 0% height), radius ~46% of height
+                val trCenter = Offset(size.width * 0.90f, 0f)
+                val trRadius = size.height * 0.46f * radiusScale
                 drawCircle(
-                    color = lineStrokeColor,
-                    radius = r,
-                    center = brCenter,
-                    style = Stroke(width = strokeWidthPx)
+                    brush = Brush.radialGradient(
+                        colors = listOf(glowColor, Color.Transparent),
+                        center = trCenter,
+                        radius = trRadius
+                    ),
+                    radius = trRadius,
+                    center = trCenter
                 )
+
+                // Layer 2: Second faint radial gradient top-left (~10% width, 0% height), ~35% opacity, radius ~30% of height
+                val tlCenter = Offset(size.width * 0.10f, 0f)
+                val tlRadius = size.height * 0.30f * radiusScale
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(glowColor.copy(alpha = glowColor.alpha * 0.35f), Color.Transparent),
+                        center = tlCenter,
+                        radius = tlRadius
+                    ),
+                    radius = tlRadius,
+                    center = tlCenter
+                )
+
+                // Layer 3: Concentric ring outlines, stroke colour = line colour at lineAlpha, stroke width ~1.4dp, drawn off-canvas bottom-right
+                val brCenter = Offset(size.width * 1.05f, size.height * 0.95f)
+                val maxRadius = size.width * 0.90f
+                val ringCount = 5
+                val strokeWidthPx = 1.4f.dp.toPx()
+                for (i in 1..ringCount) {
+                    val r = maxRadius * (i.toFloat() / ringCount)
+                    drawCircle(
+                        color = lineStrokeColor,
+                        radius = r,
+                        center = brCenter,
+                        style = Stroke(width = strokeWidthPx)
+                    )
+                }
             }
         }
     }

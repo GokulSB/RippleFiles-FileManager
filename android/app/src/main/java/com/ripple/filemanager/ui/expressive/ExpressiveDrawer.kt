@@ -2,7 +2,8 @@ package com.ripple.filemanager.ui.expressive
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,7 +61,8 @@ fun ExpressiveDrawerContent(
 ) {
     val colors = ExpressiveTheme.colors
     var connectionsExpanded by remember { mutableStateOf(false) }
-    val drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
+    val shapeScale = (LocalCornerRoundness.current * 2).coerceIn(0f, 2f)
+    val drawerShape = RoundedCornerShape(topEnd = (40f * cornerScale(1)).dp, bottomEnd = (40f * cornerScale(2)).dp)
 
     ModalDrawerSheet(
         drawerContainerColor = Color.Transparent,
@@ -84,7 +86,7 @@ fun ExpressiveDrawerContent(
                 .padding(horizontal = 20.dp, vertical = 12.dp)
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Top-right ✕ cookie button
             Row(
@@ -97,16 +99,24 @@ fun ExpressiveDrawerContent(
                     bgColor = colors.card,
                     description = "Close drawer",
                     iconTint = colors.text,
-                    size = 42.dp,
+                    size = 48.dp,
                     lobes = 8
                 )
             }
 
             // Brand Card
             Card(
-                shape = RoundedCornerShape(26.dp),
-                colors = CardDefaults.cardColors(containerColor = colors.container),
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(
+                    topStart = (36f * cornerScale(0)).dp,
+                    topEnd = (36f * cornerScale(1)).dp,
+                    bottomEnd = (36f * cornerScale(2)).dp,
+                    bottomStart = (12f * cornerScale(3)).dp
+                ),
+                colors = CardDefaults.cardColors(containerColor = colors.card),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.line.copy(alpha = colors.lineAlpha)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp)
             ) {
                 Row(
                     modifier = Modifier.padding(18.dp),
@@ -116,20 +126,21 @@ fun ExpressiveDrawerContent(
                         icon = Icons.Outlined.Folder,
                         bgColor = colors.accent,
                         iconTint = colors.ink,
-                        size = 54.dp,
+                        size = 60.dp,
                         lobes = 10
                     )
                     Spacer(modifier = Modifier.width(16.dp))
                     Column {
                         Text(
                             text = state.customAppName.ifBlank { "Ripple Files" },
-                            fontSize = 20.sp,
+                            fontSize = 22.sp,
                             fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.4).sp,
                             color = colors.text
                         )
                         Text(
                             text = "Every file, in flow.",
-                            fontSize = 13.sp,
+                            fontSize = 14.sp,
                             color = colors.muted
                         )
                     }
@@ -137,18 +148,20 @@ fun ExpressiveDrawerContent(
             }
 
             // Connections Card (expandable to horizontally scrolling chips)
+            val reduced = ExpressiveMotion.isReducedMotion()
             val rotation by animateFloatAsState(
                 targetValue = if (connectionsExpanded) 180f else 0f,
-                animationSpec = tween(200),
+                animationSpec = if (reduced) snap() else ExpressiveMotion.SpatialDefault,
                 label = "chevron_rot"
             )
 
             Card(
-                shape = RoundedCornerShape(22.dp),
+                shape = cornerShape(30f),
                 colors = CardDefaults.cardColors(containerColor = colors.card),
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.line.copy(alpha = colors.lineAlpha)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -164,14 +177,14 @@ fun ExpressiveDrawerContent(
                             CookieIcon(
                                 icon = Icons.Outlined.CloudSync,
                                 bgColor = ExpressiveTokens.PastelTeal,
-                                size = 40.dp,
+                                size = 52.dp,
                                 lobes = 8
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 text = stringResource(R.string.connections_content_desc),
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
                                 color = colors.text
                             )
                         }
@@ -183,7 +196,11 @@ fun ExpressiveDrawerContent(
                         )
                     }
 
-                    AnimatedVisibility(visible = connectionsExpanded) {
+                    AnimatedVisibility(
+                        visible = connectionsExpanded,
+                        enter = ExpressiveMotion.expandFadeEnter(reduced),
+                        exit = ExpressiveMotion.shrinkFadeExit(reduced)
+                    ) {
                         Column(modifier = Modifier.padding(top = 12.dp)) {
                             Row(
                                 modifier = Modifier
@@ -261,17 +278,25 @@ private fun DrawerConnectionChip(
     onClick: () -> Unit
 ) {
     val colors = ExpressiveTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    val chipShape = cornerShape(20f)
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
+            .pressScale(pressedScale = 0.94f, interactionSource = interactionSource)
+            .clip(chipShape)
             .background(colors.insetCard)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), chipShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
+            .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
         Text(
             text = name,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
             color = colors.text
         )
     }
@@ -287,35 +312,43 @@ private fun DrawerActionCard(
 ) {
     val colors = ExpressiveTheme.colors
     val pastel = ExpressiveTokens.categoryPastel(category)
+    val interactionSource = remember { MutableInteractionSource() }
 
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = cornerShape(30f),
         colors = CardDefaults.cardColors(containerColor = colors.card),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.line.copy(alpha = colors.lineAlpha)),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .pressScale(pressedScale = 0.97f, interactionSource = interactionSource)
+            .clip(cornerShape(30f))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             CookieIcon(
                 icon = icon,
                 bgColor = pastel,
-                size = 44.dp,
+                size = 52.dp,
                 lobes = cookieLobesForName(title)
             )
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
                     color = colors.text
                 )
                 Text(
                     text = subtitle,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     color = colors.muted
                 )
             }

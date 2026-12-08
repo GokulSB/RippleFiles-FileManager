@@ -208,6 +208,24 @@ object IconShapes {
         return s
     }
 
+    /**
+     * Canonical static shape for a given [IconShapeType], independent of the user's
+     * corner-roundness slider (used for the Settings shape-picker swatches).
+     */
+    fun canonical(
+        type: IconShapeType,
+        lobes: Int = 8,
+        amplitude: Float = 0.07f
+    ): Shape = when (type) {
+        IconShapeType.COOKIE -> cookieShape(lobes, amplitude, exponent = 2.0f)
+        IconShapeType.CIRCLE -> Circle
+        IconShapeType.SQUARE -> Square
+        IconShapeType.ROUNDED_SQUARE -> RoundedSquare
+        IconShapeType.IOS -> Ios
+        IconShapeType.ONE_UI -> OneUi
+        IconShapeType.AUTO -> canonical(AutoIconShapeSession.sessionAutoShape, lobes, amplitude)
+    }
+
     fun forType(
         type: IconShapeType,
         lobes: Int = 8,
@@ -234,12 +252,12 @@ object IconShapes {
                 }
             }
             IconShapeType.CIRCLE -> {
-                val percent = if (roundness <= 0.5f) {
-                    (28f * (roundness / 0.5f)).roundToInt()
+                if (roundness >= 0.5f) {
+                    CircleShape
                 } else {
-                    (28f + 22f * ((roundness - 0.5f) / 0.5f)).roundToInt()
+                    val percent = (50f * (roundness / 0.5f)).roundToInt().coerceIn(0, 50)
+                    if (percent >= 50) CircleShape else RoundedCornerShape(percent = percent)
                 }
-                if (percent >= 50) CircleShape else RoundedCornerShape(percent = percent.coerceIn(0, 50))
             }
             IconShapeType.SQUARE -> {
                 val r = (8f * roundness).dp

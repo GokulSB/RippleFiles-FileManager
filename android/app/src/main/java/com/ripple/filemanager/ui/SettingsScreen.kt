@@ -10,12 +10,16 @@ import com.ripple.filemanager.video.subtitles.SubtitleManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,6 +59,7 @@ import com.ripple.filemanager.ThemeMode
 import com.ripple.filemanager.DarkSurfaceStyle
 import com.ripple.filemanager.FolderContainerStyle
 import com.ripple.filemanager.IconShapeType
+import com.ripple.filemanager.SearchBarStyle
 import com.ripple.filemanager.R
 import com.ripple.filemanager.ui.expressive.*
 import com.ripple.filemanager.ui.theme.LocalAppFont
@@ -164,20 +169,20 @@ fun SettingsScreen(
                             CookieIcon(
                                 icon = Icons.Outlined.Vibration,
                                 bgColor = ExpressiveTokens.PastelSand,
-                                size = 46.dp,
+                                size = 56.dp,
                                 lobes = 8
                             )
                             Spacer(modifier = Modifier.width(14.dp))
                             Column {
                                 Text(
                                     text = stringResource(R.string.settings_vibration),
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
                                     color = colors.text
                                 )
                                 Text(
                                     text = stringResource(R.string.settings_vibration_desc),
-                                    fontSize = 12.sp,
+                                    fontSize = 13.sp,
                                     color = colors.muted
                                 )
                             }
@@ -336,30 +341,37 @@ private fun ExpressiveAccordionSection(
     content: @Composable () -> Unit
 ) {
     val colors = ExpressiveTheme.colors
+    val reduced = ExpressiveMotion.isReducedMotion()
     val rotation by animateFloatAsState(
         targetValue = if (isExpanded) 180f else 0f,
-        animationSpec = tween(200),
+        animationSpec = if (reduced) snap() else ExpressiveMotion.SpatialDefault,
         label = "accordion_rotation"
     )
-    val outerShape = dynamicRoundShape(28f)
-    val borderColor = if (isExpanded) {
-        pastel.copy(alpha = 0.85f)
-    } else {
-        colors.line.copy(alpha = colors.lineAlpha)
-    }
+    val outerShape = dynamicRoundShape(30f)
+    val borderColor by animateColorAsState(
+        targetValue = if (isExpanded) pastel.copy(alpha = 0.85f) else colors.line.copy(alpha = colors.lineAlpha),
+        animationSpec = if (reduced) snap() else ExpressiveMotion.EffectsColorSpec,
+        label = "accordion_border_color"
+    )
+    val borderWidth by animateDpAsState(
+        targetValue = if (isExpanded) 1.5.dp else 1.dp,
+        animationSpec = if (reduced) snap() else ExpressiveMotion.FastDpTween,
+        label = "accordion_border_width"
+    )
     val stripColor = if (colors.bg.luminance() > 0.5f) {
         lerp(pastel, colors.text, 0.28f).copy(alpha = 0.82f)
     } else {
         pastel.copy(alpha = 0.28f)
     }
+    val headerInteraction = remember { MutableInteractionSource() }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(outerShape)
-            .background(colors.card)
+            .background(colors.container)
             .border(
-                width = if (isExpanded) 1.5.dp else 1.dp,
+                width = borderWidth,
                 color = borderColor,
                 shape = outerShape
             )
@@ -368,48 +380,35 @@ private fun ExpressiveAccordionSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Min)
+                .pressScale(pressedScale = 0.985f, interactionSource = headerInteraction)
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
+                    interactionSource = headerInteraction,
+                    indication = LocalIndication.current,
                     onClick = onToggle
                 ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .width(68.dp)
-                    .fillMaxHeight()
-                    .defaultMinSize(minHeight = 68.dp)
-                    .background(stripColor),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .width(0.5.dp)
-                    .fillMaxHeight()
-                    .background(colors.line.copy(alpha = (colors.lineAlpha * 0.8f).coerceIn(0f, 1f)))
+            CookieIcon(
+                icon = icon,
+                bgColor = pastel,
+                size = 52.dp,
+                lobes = cookieLobesForName(title),
+                modifier = Modifier.padding(start = 16.dp)
             )
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 14.dp, vertical = 14.dp)
+                    .padding(horizontal = 14.dp, vertical = 16.dp)
             ) {
                 Text(
                     text = title,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
                     color = colors.text
                 )
                 Text(
                     text = subtitle,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     color = colors.muted,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -427,13 +426,14 @@ private fun ExpressiveAccordionSection(
 
         AnimatedVisibility(
             visible = isExpanded,
-            enter = expandVertically(tween(250)) + fadeIn(tween(200)),
-            exit = shrinkVertically(tween(250)) + fadeOut(tween(150))
+            enter = ExpressiveMotion.expandFadeEnter(reduced),
+            exit = ExpressiveMotion.shrinkFadeExit(reduced)
         ) {
             InnerCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 14.dp)
+                    .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 14.dp),
+                cornerRadius = 24.dp
             ) {
                 content()
             }
@@ -575,7 +575,7 @@ private fun SettingsThemeContent(state: AppState, onAction: (AppAction) -> Unit)
                 .background(colors.line.copy(alpha = colors.lineAlpha))
         )
 
-        // Theme mode (System / Light / Dark)
+        // Theme mode (System / Light / Dark / Pure White / Pure Black)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.theme_mode_label), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.text)
             Row(
@@ -596,13 +596,32 @@ private fun SettingsThemeContent(state: AppState, onAction: (AppAction) -> Unit)
                     )
                 }
             }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    Triple(ThemeMode.PURE_WHITE, stringResource(R.string.theme_pure_white), Icons.Outlined.LightMode),
+                    Triple(ThemeMode.PURE_BLACK, stringResource(R.string.theme_pure_black), Icons.Outlined.DarkMode)
+                ).forEach { (mode, label, icon) ->
+                    ExpressiveChip(
+                        label = label,
+                        icon = icon,
+                        selected = state.themeMode == mode,
+                        onClick = { onAction(AppAction.SetThemeMode(mode)) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
         }
 
         // AMOLED black
         val isDarkThemeActive = when (state.themeMode) {
             ThemeMode.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
             ThemeMode.DARK -> true
-            ThemeMode.LIGHT -> false
+            ThemeMode.LIGHT,
+            ThemeMode.PURE_WHITE,
+            ThemeMode.PURE_BLACK -> false
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -627,7 +646,7 @@ private fun SettingsThemeContent(state: AppState, onAction: (AppAction) -> Unit)
                 )
             }
             ExpressiveSwitch(
-                checked = state.darkSurfaceStyle == DarkSurfaceStyle.AMOLED,
+                checked = state.darkSurfaceStyle == DarkSurfaceStyle.AMOLED || state.themeMode == ThemeMode.PURE_BLACK,
                 onCheckedChange = { 
                     onAction(AppAction.SetDarkSurfaceStyle(if (it) DarkSurfaceStyle.AMOLED else DarkSurfaceStyle.STANDARD)) 
                 },
@@ -733,8 +752,7 @@ private fun SettingsThemeContent(state: AppState, onAction: (AppAction) -> Unit)
             ) {
                 IconShapeType.selectableShapes.forEach { shapeType ->
                     val isSelected = state.iconShapeSetting == shapeType
-                    val cornerRoundness = com.ripple.filemanager.ui.expressive.LocalCornerRoundness.current
-                    val previewShape = IconShapes.forType(shapeType, cornerRoundness = cornerRoundness)
+                    val previewShape = IconShapes.canonical(shapeType)
 
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -848,73 +866,111 @@ private fun SettingsThemeContent(state: AppState, onAction: (AppAction) -> Unit)
             }
         }
 
-        // Default view mode (Connected M3 Expressive button group)
+        // Custom per-corner radius (each corner adjustable separately)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Default view mode", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.text)
-            ExpressiveConnectedButtonGroup(
-                options = listOf(
-                    ConnectedButtonOption("List", androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ViewList),
-                    ConnectedButtonOption("Grid", Icons.Outlined.GridView)
-                ),
-                selectedIndex = if (state.isListMode) 0 else 1,
-                onSelect = { idx ->
-                    val wantList = idx == 0
-                    if (wantList != state.isListMode) {
-                        onAction(AppAction.SetListMode(wantList))
-                    }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Custom corner radius", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.text)
+                    Text("Adjust each corner separately", fontSize = 12.sp, color = colors.muted)
                 }
+                ExpressiveSwitch(
+                    checked = state.cornerCustomEnabled,
+                    onCheckedChange = {
+                        onAction(
+                            AppAction.SetCornerSettings(
+                                it,
+                                state.cornerTopStart,
+                                state.cornerTopEnd,
+                                state.cornerBottomEnd,
+                                state.cornerBottomStart
+                            )
+                        )
+                    }
+                )
+            }
+            if (state.cornerCustomEnabled) {
+                Text("Top left", fontSize = 12.sp, color = colors.muted)
+                ExpressiveSlider(
+                    value = state.cornerTopStart,
+                    onValueChange = {
+                        onAction(AppAction.SetCornerSettings(true, it, state.cornerTopEnd, state.cornerBottomEnd, state.cornerBottomStart))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Top right", fontSize = 12.sp, color = colors.muted)
+                ExpressiveSlider(
+                    value = state.cornerTopEnd,
+                    onValueChange = {
+                        onAction(AppAction.SetCornerSettings(true, state.cornerTopStart, it, state.cornerBottomEnd, state.cornerBottomStart))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Bottom right", fontSize = 12.sp, color = colors.muted)
+                ExpressiveSlider(
+                    value = state.cornerBottomEnd,
+                    onValueChange = {
+                        onAction(AppAction.SetCornerSettings(true, state.cornerTopStart, state.cornerTopEnd, it, state.cornerBottomStart))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Bottom left", fontSize = 12.sp, color = colors.muted)
+                ExpressiveSlider(
+                    value = state.cornerBottomStart,
+                    onValueChange = {
+                        onAction(AppAction.SetCornerSettings(true, state.cornerTopStart, state.cornerTopEnd, state.cornerBottomEnd, it))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        // Auto-hide navigation bar while scrolling
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Auto-hide navigation bar", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.text)
+                Text("Hide while scrolling, show again when you scroll up", fontSize = 12.sp, color = colors.muted)
+            }
+            ExpressiveSwitch(
+                checked = state.autoHideNavBar,
+                onCheckedChange = { onAction(AppAction.SetAutoHideNavBar(it)) }
             )
         }
 
-        // Grid columns slider (value shown at left, 2–4)
+        // App scale (overall DPI)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Grid columns", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.text)
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("App scale (DPI)", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.text)
+                    Text("Make everything smaller or larger. 100% is the default.", fontSize = 12.sp, color = colors.muted)
+                }
                 Text(
-                    text = "${state.gridColumns}",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.text,
-                    modifier = Modifier.width(28.dp)
-                )
-                ExpressiveSlider(
-                    value = state.gridColumns.toFloat(),
-                    onValueChange = {
-                        val rounded = kotlin.math.round(it).toInt().coerceIn(2, 4)
-                        if (rounded != state.gridColumns) {
-                            onAction(AppAction.SetGridColumns(rounded))
-                        }
-                    },
-                    valueRange = 2f..4f,
-                    steps = 1,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        // Grid folder & card size slider (70% – 135%)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Grid folder & card size", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.text)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "${kotlin.math.round(state.gridCardScale * 100).toInt()}%",
+                    text = "${kotlin.math.round(state.uiScale * 100).toInt()}%",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    color = colors.text,
-                    modifier = Modifier.width(46.dp)
+                    color = colors.text
                 )
-                ExpressiveSlider(
-                    value = state.gridCardScale,
-                    onValueChange = { onAction(AppAction.SetGridCardScale(it)) },
-                    valueRange = 0.70f..1.35f,
-                    modifier = Modifier.weight(1f)
-                )
+            }
+            ExpressiveSlider(
+                value = state.uiScale,
+                onValueChange = {
+                    val stepped = (kotlin.math.round(it * 20f) / 20f).coerceIn(0.8f, 1.3f)
+                    if (stepped != state.uiScale) onAction(AppAction.SetUiScale(stepped))
+                },
+                valueRange = 0.8f..1.3f,
+                steps = 9,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (state.uiScale != 1.0f) {
+                TextButton(onClick = { onAction(AppAction.SetUiScale(1.0f)) }) {
+                    Text("Reset to 100%", color = colors.accent, fontWeight = FontWeight.Bold)
+                }
             }
         }
 
-        // Folder container style (5 selectable visual styles with live previews)
+        // Folder container style (Tonal Surface, Folder Tab, Frosted Glass, Dark-Tinted)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Folder container style", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.text)
+            Text("Changes how folder cards appear in Browse and Cloud", fontSize = 12.sp, color = colors.muted)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -924,26 +980,98 @@ private fun SettingsThemeContent(state: AppState, onAction: (AppAction) -> Unit)
             ) {
                 FolderContainerStyle.entries.forEach { style ->
                     val isSelected = state.folderContainerStyle == style
+                    val styleInteraction = remember { MutableInteractionSource() }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {
-                            onAction(AppAction.SetFolderContainerStyle(style))
-                        }
+                        modifier = Modifier
+                            .pressScale(pressedScale = 0.94f, interactionSource = styleInteraction)
+                            .clickable(
+                                interactionSource = styleInteraction,
+                                indication = null
+                            ) {
+                                onAction(AppAction.SetFolderContainerStyle(style))
+                            }
                     ) {
                         FolderContainerStylePreview(
                             style = style,
-                            accentColor = colors.accent,
+                            accentColor = if (style == FolderContainerStyle.DARK_TINTED) {
+                                getFolderAccent("Download")
+                            } else {
+                                colors.accent
+                            },
                             isSelected = isSelected
                         )
                         Text(
                             text = style.label,
                             fontSize = 11.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSelected) colors.text else colors.muted
+                            fontFamily = LocalAppFont.current,
+                            color = if (isSelected) colors.text else colors.muted,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+
+        // Folder icon shape (Browse and Cloud pages)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Folder icon shape", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.text)
+            Text("Changes the folder icon on Browse and Cloud pages", fontSize = 12.sp, color = colors.muted)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                com.ripple.filemanager.ui.expressive.FolderIconShape.values().forEach { option ->
+                    ExpressiveChip(
+                        label = option.label,
+                        selected = state.folderIconShape == option,
+                        onClick = { onAction(AppAction.SetFolderIconShape(option)) }
+                    )
+                }
+            }
+        }
+
+        // Search bar style (follows corner radius settings)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Search bar style", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.text)
+            Text("Choose how the search bar looks across Home and Browse", fontSize = 12.sp, color = colors.muted)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SearchBarStyle.entries.forEach { style ->
+                    val isSelected = state.searchBarStyle == style
+                    val searchStyleInteraction = remember { MutableInteractionSource() }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .pressScale(pressedScale = 0.94f, interactionSource = searchStyleInteraction)
+                            .clickable(
+                                interactionSource = searchStyleInteraction,
+                                indication = null
+                            ) {
+                                onAction(AppAction.SetSearchBarStyle(style))
+                            }
+                    ) {
+                        SearchBarStylePreview(
+                            style = style,
+                            isSelected = isSelected
+                        )
+                        Text(
+                            text = style.label,
+                            fontSize = 11.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            fontFamily = LocalAppFont.current,
+                            color = if (isSelected) colors.text else colors.muted,
+                            maxLines = 1
                         )
                     }
                 }
@@ -973,7 +1101,7 @@ private fun SettingsThemeContent(state: AppState, onAction: (AppAction) -> Unit)
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             dragHandle = null,
             containerColor = colors.container,
-            shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+            shape = RoundedCornerShape(topStart = 44.dp, topEnd = 44.dp)
         ) {
             ExpressiveSheetContent(title = stringResource(R.string.settings_launcher_icon_label)) {
                 Column(
@@ -1052,7 +1180,7 @@ private fun SettingsSecurityContent(state: AppState, onAction: (AppAction) -> Un
             label = { Text(stringResource(R.string.old_password_label)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
+            shape = cornerShape(20f),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = colors.insetCard,
                 unfocusedContainerColor = colors.insetCard,
@@ -1070,7 +1198,7 @@ private fun SettingsSecurityContent(state: AppState, onAction: (AppAction) -> Un
             label = { Text(stringResource(R.string.set_new_password_label)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
+            shape = cornerShape(20f),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = colors.insetCard,
                 unfocusedContainerColor = colors.insetCard,
@@ -1102,7 +1230,7 @@ private fun SettingsSecurityContent(state: AppState, onAction: (AppAction) -> Un
                     onAction(AppAction.ShowToast("Enter both passwords"))
                 }
             },
-            shape = RoundedCornerShape(24.dp),
+            shape = cornerShape(24f),
             colors = ButtonDefaults.buttonColors(
                 containerColor = colors.accent,
                 contentColor = colors.ink
@@ -1160,6 +1288,31 @@ private fun SettingsSecurityContent(state: AppState, onAction: (AppAction) -> Un
                 checked = state.isVaultAlwaysShown,
                 onCheckedChange = {
                     onAction(AppAction.SetVaultAlwaysShown(it))
+                }
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(colors.line.copy(alpha = colors.lineAlpha))
+        )
+
+        // Privacy toggle: Hide recent files / history on Home screen
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(stringResource(R.string.settings_hide_recent_files), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = colors.text)
+                Text(stringResource(R.string.settings_hide_recent_files_desc), fontSize = 12.sp, color = colors.muted)
+            }
+            ExpressiveSwitch(
+                checked = !state.showRecentFiles,
+                onCheckedChange = { hideRecent ->
+                    onAction(AppAction.SetShowRecentFiles(!hideRecent))
                 }
             )
         }
@@ -1233,10 +1386,12 @@ private fun ExpressiveViewerRow(label: String, currentValue: String, onValueChan
         Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = colors.text)
 
         Box {
+            val viewerPillShape = RoundedCornerShape(16.dp)
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(viewerPillShape)
                     .background(colors.insetCard)
+                    .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), viewerPillShape)
                     .clickable { expanded = true }
                     .padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1273,6 +1428,7 @@ private fun SettingsVideoPlayerContent(context: Context) {
     var resumePlayback by remember { mutableStateOf(prefs.resumePlayback) }
     var backgroundPlay by remember { mutableStateOf(prefs.backgroundPlay) }
     var pipEnabled by remember { mutableStateOf(prefs.pictureInPicture) }
+    var resizableFloating by remember { mutableStateOf(prefs.resizableFloatingWindow) }
     var orientation by remember { mutableStateOf(prefs.defaultOrientation) }
 
     // Gestures
@@ -1293,10 +1449,12 @@ private fun SettingsVideoPlayerContent(context: Context) {
                 Text("Hardware acceleration", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = colors.text)
                 Text("Use GPU decoding via MediaCodec", fontSize = 12.sp, color = colors.muted)
             }
+            val hwPillShape = RoundedCornerShape(14.dp)
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(hwPillShape)
                     .background(colors.insetCard)
+                    .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), hwPillShape)
                     .padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -1317,7 +1475,7 @@ private fun SettingsVideoPlayerContent(context: Context) {
                             text = mode.label,
                             fontSize = 12.sp,
                             fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isSel) Color.White else colors.text
+                            color = if (isSel) colors.ink else colors.text
                         )
                     }
                 }
@@ -1362,6 +1520,35 @@ private fun SettingsVideoPlayerContent(context: Context) {
             )
         }
 
+        // Resizable Floating Window
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Resizable floating window", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = colors.text)
+                Text("Drag corner or pinch to resize freely", fontSize = 12.sp, color = colors.muted)
+            }
+            Switch(
+                checked = resizableFloating,
+                onCheckedChange = { enabled ->
+                    resizableFloating = enabled
+                    prefs.resizableFloatingWindow = enabled
+                    if (enabled && !android.provider.Settings.canDrawOverlays(context)) {
+                        try {
+                            context.startActivity(
+                                Intent(
+                                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    android.net.Uri.parse("package:${context.packageName}")
+                                )
+                            )
+                        } catch (_: Exception) {}
+                    }
+                }
+            )
+        }
+
         // Background audio
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1391,10 +1578,12 @@ private fun SettingsVideoPlayerContent(context: Context) {
                 Text("Default orientation", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = colors.text)
                 Text("Initial player orientation", fontSize = 12.sp, color = colors.muted)
             }
+            val orientPillShape = RoundedCornerShape(14.dp)
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(orientPillShape)
                     .background(colors.insetCard)
+                    .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), orientPillShape)
                     .padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -1415,7 +1604,7 @@ private fun SettingsVideoPlayerContent(context: Context) {
                             text = label,
                             fontSize = 11.sp,
                             fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isSel) Color.White else colors.text
+                            color = if (isSel) colors.ink else colors.text
                         )
                     }
                 }

@@ -73,6 +73,9 @@ import com.ripple.filemanager.ui.theme.LocalAppFont
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import java.io.File
+import com.ripple.filemanager.ui.expressive.cornerShape
+import com.ripple.filemanager.ui.expressive.cornerScale
+import com.ripple.filemanager.ui.expressive.folderIconShape
 
 data class ArchiveItemDisplay(
     val name: String,
@@ -674,7 +677,7 @@ fun ArchiveBrowserScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(40.dp)
-                                        .clip(cookieShape)
+                                        .clip(if (item.isDirectory) folderIconShape(item.name) else cookieShape)
                                         .background(
                                             if (item.isDirectory) colors.accent.copy(alpha = 0.2f)
                                             else colors.card
@@ -778,9 +781,8 @@ fun ArchiveBrowserScreen(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(cornerShape(20f))
                     .background(colors.container)
-                    .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), RoundedCornerShape(20.dp))
                     .padding(16.dp)
             ) {
                 Column(
@@ -837,16 +839,16 @@ fun ArchiveBrowserScreen(
                     .fillMaxWidth()
                     .shadow(
                         elevation = 16.dp,
-                        shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp),
+                        shape = RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp),
                         ambientColor = Color.Transparent,
                         spotColor = colors.shadow.copy(alpha = 0.25f)
                     )
-                    .clip(RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp))
+                    .clip(RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp))
                     .background(colors.container)
                     .border(
                         1.dp,
                         colors.line.copy(alpha = colors.lineAlpha),
-                        RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+                        RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp)
                     )
                     .navigationBarsPadding()
                     .padding(top = 10.dp, bottom = 12.dp),
@@ -952,7 +954,7 @@ fun ArchiveBrowserScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp),
-                        shape = RoundedCornerShape(24.dp),
+                        shape = cornerShape(24f),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.accent,
                             contentColor = colors.ink
@@ -1030,7 +1032,7 @@ private fun ArchiveExtractBottomSheet(
         sheetState = sheetState,
         dragHandle = null,
         containerColor = colors.container,
-        shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+        shape = RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp)
     ) {
         Column(
             modifier = Modifier
@@ -1210,7 +1212,7 @@ private fun ArchiveExtractBottomSheet(
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
                     .height(50.dp),
-                shape = RoundedCornerShape(18.dp),
+                shape = cornerShape(24f),
                 colors = ButtonDefaults.buttonColors(containerColor = colors.accent)
             ) {
                 Text(
@@ -1244,7 +1246,7 @@ private fun ArchivePasswordBottomSheet(
         sheetState = sheetState,
         dragHandle = null,
         containerColor = colors.container,
-        shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+        shape = RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp)
     ) {
         Column(
             modifier = Modifier
@@ -1332,7 +1334,7 @@ private fun ArchivePasswordBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
-                shape = RoundedCornerShape(16.dp),
+                shape = cornerShape(22f),
                 colors = ButtonDefaults.buttonColors(containerColor = colors.accent)
             ) {
                 Text(

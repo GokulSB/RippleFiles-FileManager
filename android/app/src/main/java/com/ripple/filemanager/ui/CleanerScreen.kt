@@ -5,9 +5,14 @@ import coil.request.videoFrameMillis
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.*
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -64,9 +69,29 @@ fun CleanerScreen(
             .navigationBarsPadding()
     ) {
         val data = state.cleanerData
+        val reduced = ExpressiveMotion.isReducedMotion()
 
         if (data != null) {
-            if (state.currentCleanerCategory == null) {
+            AnimatedContent(
+                targetState = state.currentCleanerCategory,
+                transitionSpec = {
+                    if (reduced) {
+                        fadeIn(snap()) togetherWith fadeOut(snap())
+                    } else {
+                        val easing = ExpressiveMotion.EmphasizedEasing
+                        if (targetState != null) {
+                            (slideInHorizontally(tween(240, easing = easing)) { it / 3 } + fadeIn(ExpressiveMotion.FastTween))
+                                .togetherWith(slideOutHorizontally(tween(220, easing = easing)) { -it / 5 } + fadeOut(ExpressiveMotion.FadeTween))
+                        } else {
+                            (slideInHorizontally(tween(240, easing = easing)) { -it / 5 } + fadeIn(ExpressiveMotion.FastTween))
+                                .togetherWith(slideOutHorizontally(tween(220, easing = easing)) { it / 3 } + fadeOut(ExpressiveMotion.FadeTween))
+                        }
+                    }
+                },
+                label = "cleaner_category_transition",
+                modifier = Modifier.fillMaxSize()
+            ) { currentCategory ->
+            if (currentCategory == null) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     PageHeader(
                         title = "Storage",
@@ -108,7 +133,7 @@ fun CleanerScreen(
                     )
                 }
             } else {
-                val categoryData = when (state.currentCleanerCategory?.lowercase()) {
+                val categoryData = when (currentCategory.lowercase()) {
                     "documents", "docs", "doc" -> data.documents
                     "images", "image" -> data.images
                     "videos", "video" -> data.videos
@@ -123,7 +148,7 @@ fun CleanerScreen(
                 }
                 if (categoryData != null) {
                     ExpressiveCategoryDetailScreen(
-                        categoryKey = state.currentCleanerCategory!!,
+                        categoryKey = currentCategory,
                         files = categoryData.files,
                         state = state,
                         onAction = onAction,
@@ -142,9 +167,14 @@ fun CleanerScreen(
                     )
                 }
             }
+            }
         }
 
-        if (state.cleanerLoading) {
+        AnimatedVisibility(
+            visible = state.cleanerLoading,
+            enter = fadeIn(if (reduced) snap() else ExpressiveMotion.FastTween),
+            exit = fadeOut(if (reduced) snap() else ExpressiveMotion.FadeTween)
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -253,11 +283,17 @@ private fun ExpressiveStorageOverview(
                         // Legend rows
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             categoryList.forEach { cat ->
+                                val catInteraction = remember { MutableInteractionSource() }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { onCategoryClick(cat.name) }
-                                        .padding(vertical = 2.dp),
+                                        .pressScale(pressedScale = 0.98f, interactionSource = catInteraction)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(
+                                            interactionSource = catInteraction,
+                                            indication = LocalIndication.current
+                                        ) { onCategoryClick(cat.name) }
+                                        .padding(vertical = 3.dp, horizontal = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Box(
@@ -405,7 +441,7 @@ private fun StorageCategoryCard(
     val pct = ((item.sizeBytes.toFloat() / totalUsed) * 100).toInt()
 
     Card(
-        shape = RoundedCornerShape(26.dp),
+        shape = cornerShape(26f),
         colors = CardDefaults.cardColors(containerColor = colors.card),
         modifier = modifier.clickable(onClick = onClick)
     ) {

@@ -2,6 +2,7 @@ package com.ripple.filemanager.ui.expressive
 
 import android.animation.ValueAnimator
 import android.provider.Settings
+import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -145,6 +146,49 @@ object ExpressiveMotion {
         durationMillis = 200,
         easing = FastOutSlowInEasing
     )
+
+    /**
+     * Material 3 Emphasized easing curve for smooth screen/sheet slides.
+     */
+    val EmphasizedEasing: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+    fun expandFadeEnter(reduced: Boolean): EnterTransition = if (reduced) {
+        fadeIn(snap())
+    } else {
+        expandVertically(animationSpec = IntSizeSpringSpec) + fadeIn(animationSpec = FastTween)
+    }
+
+    fun shrinkFadeExit(reduced: Boolean): ExitTransition = if (reduced) {
+        fadeOut(snap())
+    } else {
+        shrinkVertically(animationSpec = IntSizeExitTween) + fadeOut(animationSpec = FadeTween)
+    }
+
+    fun popEnter(reduced: Boolean): EnterTransition = if (reduced) {
+        fadeIn(snap())
+    } else {
+        scaleIn(initialScale = 0.86f, animationSpec = SpatialFast) + fadeIn(animationSpec = FastTween)
+    }
+
+    fun popExit(reduced: Boolean): ExitTransition = if (reduced) {
+        fadeOut(snap())
+    } else {
+        scaleOut(targetScale = 0.86f, animationSpec = EffectsFast) + fadeOut(animationSpec = FadeTween)
+    }
+
+    fun slideUpEnter(reduced: Boolean): EnterTransition = if (reduced) {
+        fadeIn(snap())
+    } else {
+        slideInVertically(initialOffsetY = { it }, animationSpec = IntOffsetSpringSpec) +
+            fadeIn(animationSpec = FastTween)
+    }
+
+    fun slideDownExit(reduced: Boolean): ExitTransition = if (reduced) {
+        fadeOut(snap())
+    } else {
+        slideOutVertically(targetOffsetY = { it }, animationSpec = IntOffsetExitTween) +
+            fadeOut(animationSpec = FadeTween)
+    }
 
     /**
      * Returns true if animations should be disabled or simplified due to:

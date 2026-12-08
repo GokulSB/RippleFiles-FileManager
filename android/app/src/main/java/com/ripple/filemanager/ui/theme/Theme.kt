@@ -19,9 +19,12 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
 import com.ripple.filemanager.DarkSurfaceStyle
+import com.ripple.filemanager.ThemeMode
 import com.ripple.filemanager.ui.expressive.AmoledExpressiveColorScheme
 import com.ripple.filemanager.ui.expressive.DarkExpressiveColorScheme
 import com.ripple.filemanager.ui.expressive.LightExpressiveColorScheme
+import com.ripple.filemanager.ui.expressive.PureBlackExpressiveColorScheme
+import com.ripple.filemanager.ui.expressive.PureWhiteExpressiveColorScheme
 import com.ripple.filemanager.ui.expressive.LocalExpressiveColors
 import com.ripple.filemanager.ui.expressive.ExpressiveColorScheme
 import com.ripple.filemanager.ui.expressive.ExpressiveTokens
@@ -88,7 +91,17 @@ object SkylineColors {
     var AccentPink: Color = Color(0xFFF06292)
     var AccentViolet: Color = Color(0xFFBA68C8)
 
-    fun updateColors(isDark: Boolean, dynamicColor: Boolean, customHue: Float, lightnessOffset: Float, invertText: Boolean, context: android.content.Context, isAmoled: Boolean = false) {
+    fun updateColors(
+        isDark: Boolean,
+        dynamicColor: Boolean,
+        customHue: Float,
+        lightnessOffset: Float,
+        invertText: Boolean,
+        context: android.content.Context,
+        isAmoled: Boolean = false,
+        isPureBlack: Boolean = false,
+        isPureWhite: Boolean = false
+    ) {
         val isDynamic = dynamicColor && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
         val dynamicScheme = if (isDynamic) {
             try {
@@ -108,13 +121,51 @@ object SkylineColors {
         }
         val isCocoa = !isDynamic && kotlin.math.abs(customHue - 14f) < 4f
 
-        if (isDark) {
+        if (isPureBlack) {
+            Background = Color(0xFF000000)
+            Surface2 = Color(0xFF141414)
+            Surface = Color(0xFF1F1F1F)
+            Border = Color(0xFFFFFFFF).copy(alpha = 0.22f)
+            Amber = if (isDynamic || !isCocoa) hsl(effectiveHue, 82f, (74f + lightnessOffset).coerceIn(45f, 90f)) else Color(0xFFFFFFFF)
+            AmberDim = Color(0xFF2B2B2B)
+            ContainerSecondary = Color(0xFF141414)
+            ContainerTertiary = Color(0xFF202020)
+            Dust = Color(0xFFB3B3B3)
+            Sage = Color(0xFF7FD9C8)
+            Rust = Color(0xFFFF9F88)
+            AccentGreen = ExpressiveTokens.PastelSage
+            AccentBlue = ExpressiveTokens.PastelSky
+            AccentTeal = ExpressiveTokens.PastelTeal
+            AccentPrimary = ExpressiveTokens.PastelPeach
+            AccentRed = ExpressiveTokens.PastelCoral
+            AccentPink = ExpressiveTokens.PastelRose
+            AccentViolet = ExpressiveTokens.PastelViolet
+        } else if (isPureWhite) {
+            Background = Color(0xFFFFFFFF)
+            Surface = Color(0xFFE9E9E9)
+            Surface2 = Color(0xFFF3F3F3)
+            Border = Color(0xFF000000).copy(alpha = 0.14f)
+            Amber = if (isDynamic || !isCocoa) hsl(effectiveHue, 72f, (46f + lightnessOffset).coerceIn(30f, 65f)) else Color(0xFF000000)
+            AmberDim = Color(0xFFDDDDDD)
+            ContainerSecondary = Color(0xFFDDDDDD)
+            ContainerTertiary = Color(0xFFE9E9E9)
+            Dust = Color(0xFF5A5A5A)
+            Sage = Color(0xFF0F6E56)
+            Rust = Color(0xFF993C1D)
+            AccentGreen = ExpressiveTokens.PastelSage
+            AccentBlue = ExpressiveTokens.PastelSky
+            AccentTeal = ExpressiveTokens.PastelTeal
+            AccentPrimary = ExpressiveTokens.PastelPeach
+            AccentRed = ExpressiveTokens.PastelCoral
+            AccentPink = ExpressiveTokens.PastelRose
+            AccentViolet = ExpressiveTokens.PastelViolet
+        } else if (isDark) {
             if (isCocoa) {
                 if (isAmoled) {
                     Background = Color(0xFF000000)
-                    Surface2 = Color(0xFF0A0605)
-                    Surface = Color(0xFF110B09)
-                    Border = Color(0xFFFFE4DC).copy(alpha = 0.10f)
+                    Surface2 = Color(0xFF17110F)
+                    Surface = Color(0xFF231917)
+                    Border = Color(0xFFFFE4DC).copy(alpha = 0.18f)
                 } else {
                     Background = Color(0xFF1B1210)
                     Surface2 = Color(0xFF3F2420)
@@ -122,25 +173,25 @@ object SkylineColors {
                     Border = Color(0xFFFFCDBE).copy(alpha = 0.14f)
                 }
                 Amber = Color(0xFFF8B8A8)
-                AmberDim = if (isAmoled) Color(0xFF1A1210) else Color(0xFF5E352D)
-                ContainerSecondary = if (isAmoled) Color(0xFF110B09) else Color(0xFF3F2420)
-                ContainerTertiary = if (isAmoled) Color(0xFF1A1210) else Color(0xFF71443A)
+                AmberDim = if (isAmoled) Color(0xFF2E211E) else Color(0xFF5E352D)
+                ContainerSecondary = if (isAmoled) Color(0xFF17110F) else Color(0xFF3F2420)
+                ContainerTertiary = if (isAmoled) Color(0xFF231917) else Color(0xFF71443A)
                 Dust = Color(0xFFD6A598)
                 Sage = Color(0xFF7FD9C8)
                 Rust = Color(0xFFFF9F88)
-                AccentGreen = Color(0xFFB6DB9C)
-                AccentBlue = Color(0xFF9FCBF5)
-                AccentTeal = Color(0xFF7FD9C8)
-                AccentPrimary = Amber
-                AccentRed = Color(0xFFF5A9C3)
-                AccentPink = Color(0xFFF5A9C3)
-                AccentViolet = Color(0xFFB892F2)
+                AccentGreen = ExpressiveTokens.PastelSage
+                AccentBlue = ExpressiveTokens.PastelSky
+                AccentTeal = ExpressiveTokens.PastelTeal
+                AccentPrimary = ExpressiveTokens.PastelPeach
+                AccentRed = ExpressiveTokens.PastelCoral
+                AccentPink = ExpressiveTokens.PastelRose
+                AccentViolet = ExpressiveTokens.PastelViolet
             } else {
                 if (isAmoled) {
                     Background = Color(0xFF000000)
-                    Surface2 = Color(0xFF0A0605)
-                    Surface = Color(0xFF110B09)
-                    Border = hsl(effectiveHue, 25f, 85f).copy(alpha = 0.10f)
+                    Surface2 = hsl(effectiveHue, 16f, 9f)
+                    Surface = hsl(effectiveHue, 18f, 14f)
+                    Border = hsl(effectiveHue, 25f, 85f).copy(alpha = 0.18f)
                 } else {
                     Background = hsl(effectiveHue, 18f, (8f + lightnessOffset).coerceIn(4f, 20f))
                     Surface2 = hsl(effectiveHue, 26f, (11f + lightnessOffset).coerceIn(5f, 25f))
@@ -148,40 +199,40 @@ object SkylineColors {
                     Border = hsl(effectiveHue, 25f, 85f).copy(alpha = 0.14f)
                 }
                 Amber = hsl(effectiveHue, 82f, (74f + lightnessOffset).coerceIn(45f, 90f))
-                AmberDim = if (isAmoled) Color(0xFF1A1210) else hsl(effectiveHue, 24f, 16f)
-                ContainerSecondary = if (isAmoled) Color(0xFF110B09) else hsl(effectiveHue, 26f, 11f)
-                ContainerTertiary = if (isAmoled) Color(0xFF1A1210) else hsl(effectiveHue, 22f, 22f)
+                AmberDim = if (isAmoled) hsl(effectiveHue, 20f, 18f) else hsl(effectiveHue, 24f, 16f)
+                ContainerSecondary = if (isAmoled) hsl(effectiveHue, 16f, 9f) else hsl(effectiveHue, 26f, 11f)
+                ContainerTertiary = if (isAmoled) hsl(effectiveHue, 18f, 14f) else hsl(effectiveHue, 22f, 22f)
                 Dust = hsl(effectiveHue, 20f, 72f)
                 Sage = hsl(effectiveHue + 90f, 40f, 75f)
                 Rust = hsl(effectiveHue + 180f, 40f, 75f)
-                AccentGreen = hsl(101f, 40f, 75f)
-                AccentBlue = hsl(203f, 75f, 75f)
-                AccentTeal = hsl(173f, 61f, 75f)
-                AccentPrimary = Amber
-                AccentRed = hsl(7f, 80f, 75f)
-                AccentPink = hsl(339f, 80f, 78f)
-                AccentViolet = hsl(263f, 78f, 78f)
+                AccentGreen = hsl(101f, 48f, 78f)
+                AccentBlue = hsl(203f, 78f, 79f)
+                AccentTeal = hsl(173f, 58f, 74f)
+                AccentPrimary = hsl(effectiveHue, 74f, 81f)
+                AccentRed = hsl(12f, 85f, 78f)
+                AccentPink = hsl(339f, 78f, 81f)
+                AccentViolet = hsl(263f, 78f, 80f)
             }
         } else {
             if (isCocoa) {
                 Background = Color(0xFFFDF8F3)
                 Surface = Color(0xFFE8CBA5)
                 Surface2 = Color(0xFFF2E1CB)
-                Border = Color(0xFF2B1A10).copy(alpha = 0.09f)
+                Border = Color(0xFF2B1A10).copy(alpha = 0.12f)
                 Amber = Color(0xFFB85A2C)
                 AmberDim = Color(0xFFF2E1CB)
                 ContainerSecondary = Color(0xFFD9AE78)
                 ContainerTertiary = Color(0xFFE8CBA5)
                 Dust = Color(0xFF7C5A3E)
-                Sage = Color(0xFF7FD9C8)
-                Rust = Color(0xFFFF9F88)
-                AccentGreen = Color(0xFF3B6D11)
-                AccentBlue = Color(0xFF185FA5)
-                AccentTeal = Color(0xFF0F6E56)
-                AccentPrimary = Amber
-                AccentRed = Color(0xFF993C1D)
-                AccentPink = Color(0xFF993556)
-                AccentViolet = Color(0xFF6B4BA3)
+                Sage = Color(0xFF0F6E56)
+                Rust = Color(0xFF993C1D)
+                AccentGreen = ExpressiveTokens.PastelSage
+                AccentBlue = ExpressiveTokens.PastelSky
+                AccentTeal = ExpressiveTokens.PastelTeal
+                AccentPrimary = ExpressiveTokens.PastelPeach
+                AccentRed = ExpressiveTokens.PastelCoral
+                AccentPink = ExpressiveTokens.PastelRose
+                AccentViolet = ExpressiveTokens.PastelViolet
             } else {
                 Background = hsl(effectiveHue, 25f, (97f + lightnessOffset).coerceIn(90f, 99f))
                 Surface = hsl(effectiveHue, 30f, (81f + lightnessOffset).coerceIn(68f, 88f))
@@ -192,15 +243,15 @@ object SkylineColors {
                 ContainerSecondary = hsl(effectiveHue, 32f, 71f)
                 ContainerTertiary = hsl(effectiveHue, 30f, 81f)
                 Dust = hsl(effectiveHue, 25f, 35f)
-                Sage = hsl(effectiveHue + 90f, 45f, 50f)
-                Rust = hsl(effectiveHue + 180f, 45f, 50f)
-                AccentGreen = hsl(101f, 40f, 50f)
-                AccentBlue = hsl(203f, 75f, 50f)
-                AccentTeal = hsl(173f, 61f, 45f)
-                AccentPrimary = Amber
-                AccentRed = hsl(7f, 70f, 50f)
-                AccentPink = hsl(339f, 70f, 55f)
-                AccentViolet = hsl(263f, 70f, 55f)
+                Sage = hsl(effectiveHue + 90f, 45f, 38f)
+                Rust = hsl(effectiveHue + 180f, 52f, 42f)
+                AccentGreen = hsl(101f, 48f, 78f)
+                AccentBlue = hsl(203f, 78f, 79f)
+                AccentTeal = hsl(173f, 58f, 74f)
+                AccentPrimary = hsl(effectiveHue, 74f, 81f)
+                AccentRed = hsl(12f, 85f, 78f)
+                AccentPink = hsl(339f, 78f, 81f)
+                AccentViolet = hsl(263f, 78f, 80f)
             }
         }
         
@@ -209,6 +260,16 @@ object SkylineColors {
             TextPrimary2 = if (isDark) Color(0xFF222222) else Color(0xFFEEEEEE)
             TextDim = if (isDark) Color(0xFF444444) else Color(0xFFCCCCCC)
             TextDim2 = if (isDark) Color(0xFF666666) else Color(0xFFAAAAAA)
+        } else if (isPureBlack) {
+            TextPrimary = Color(0xFFFFFFFF)
+            TextPrimary2 = Color(0xFFEEEEEE)
+            TextDim = Color(0xFFA3A3A3)
+            TextDim2 = Color(0xFF737373)
+        } else if (isPureWhite) {
+            TextPrimary = Color(0xFF000000)
+            TextPrimary2 = Color(0xFF1A1A1A)
+            TextDim = Color(0xFF5A5A5A)
+            TextDim2 = Color(0xFF7A7A7A)
         } else {
             if (isDark) {
                 TextPrimary = if (isCocoa) Color(0xFFFFE4DC) else hsl(effectiveHue, 25f, 94f)
@@ -252,6 +313,7 @@ fun fileTypeCode(type: String): String = when (type) {
 @Composable
 fun SiftTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    themeMode: ThemeMode = if (darkTheme) ThemeMode.DARK else ThemeMode.LIGHT,
     darkSurfaceStyle: DarkSurfaceStyle = DarkSurfaceStyle.STANDARD,
     dynamicColor: Boolean = true,
     customHue: Float = 262f,
@@ -262,17 +324,31 @@ fun SiftTheme(
     subTextScale: Float = 1.0f,
     invertText: Boolean = false,
     cornerRoundness: Float = 0.5f,
+    cornerCustomEnabled: Boolean = false,
+    cornerTopStart: Float = 0.5f,
+    cornerTopEnd: Float = 0.5f,
+    cornerBottomEnd: Float = 0.5f,
+    cornerBottomStart: Float = 0.5f,
+    uiScale: Float = 1.0f,
+    folderIconShape: com.ripple.filemanager.ui.expressive.FolderIconShape = com.ripple.filemanager.ui.expressive.FolderIconShape.MATCH_ICON,
     gridCardScale: Float = 1.0f,
-    folderContainerStyle: com.ripple.filemanager.FolderContainerStyle = com.ripple.filemanager.FolderContainerStyle.BLURRED,
+    folderContainerStyle: com.ripple.filemanager.FolderContainerStyle = com.ripple.filemanager.FolderContainerStyle.TONAL_SURFACE,
+    searchBarStyle: com.ripple.filemanager.SearchBarStyle = com.ripple.filemanager.SearchBarStyle.CLASSIC,
+    searchAllStorage: Boolean = false,
+    onToggleSearchScope: ((Boolean) -> Unit)? = null,
+    onAiCommand: ((String) -> Unit)? = null,
     iconShape: com.ripple.filemanager.IconShapeType = com.ripple.filemanager.IconShapeType.COOKIE,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val isAmoled = darkTheme && darkSurfaceStyle == DarkSurfaceStyle.AMOLED
+    val isPureBlack = themeMode == ThemeMode.PURE_BLACK
+    val isPureWhite = themeMode == ThemeMode.PURE_WHITE
+    val effectiveDark = isPureBlack || (!isPureWhite && darkTheme)
+    val isAmoled = isPureBlack || (effectiveDark && darkSurfaceStyle == DarkSurfaceStyle.AMOLED)
     val isDynamic = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val dynamicScheme = if (isDynamic) {
         try {
-            if (darkTheme) androidx.compose.material3.dynamicDarkColorScheme(context)
+            if (effectiveDark) androidx.compose.material3.dynamicDarkColorScheme(context)
             else androidx.compose.material3.dynamicLightColorScheme(context)
         } catch (e: Exception) {
             null
@@ -288,20 +364,30 @@ fun SiftTheme(
     }
     val isCocoa = !isDynamic && kotlin.math.abs(customHue - 14f) < 4f
 
-    SkylineColors.updateColors(darkTheme, dynamicColor, customHue, lightnessOffset, invertText, context, isAmoled)
+    SkylineColors.updateColors(
+        isDark = effectiveDark,
+        dynamicColor = dynamicColor,
+        customHue = customHue,
+        lightnessOffset = lightnessOffset,
+        invertText = invertText,
+        context = context,
+        isAmoled = isAmoled,
+        isPureBlack = isPureBlack,
+        isPureWhite = isPureWhite
+    )
     
     val colorScheme = when {
-        darkTheme -> darkColorScheme(
+        effectiveDark -> darkColorScheme(
             primary              = SkylineColors.Amber,
-            onPrimary            = Color(0xFF111111),
+            onPrimary            = if (isPureBlack) Color(0xFF000000) else Color(0xFF111111),
             primaryContainer     = SkylineColors.AmberDim,
             onPrimaryContainer   = SkylineColors.TextPrimary,
             secondary            = SkylineColors.Dust,
-            onSecondary          = Color(0xFF111111),
+            onSecondary          = if (isPureBlack) Color(0xFF000000) else Color(0xFF111111),
             secondaryContainer   = SkylineColors.ContainerSecondary,
             onSecondaryContainer = SkylineColors.TextPrimary,
             tertiary             = SkylineColors.Sage,
-            onTertiary           = Color(0xFF111111),
+            onTertiary           = if (isPureBlack) Color(0xFF000000) else Color(0xFF111111),
             tertiaryContainer    = SkylineColors.ContainerTertiary,
             onTertiaryContainer  = SkylineColors.TextPrimary,
             error                = SkylineColors.Rust,
@@ -315,9 +401,9 @@ fun SiftTheme(
             surfaceVariant       = SkylineColors.Surface2,
             onSurfaceVariant     = SkylineColors.TextDim,
             surfaceContainer     = SkylineColors.Surface2,
-            surfaceContainerHigh = if (isAmoled) Color(0xFF1A1210) else Color(0xFF2F2218),
+            surfaceContainerHigh = if (isPureBlack) Color(0xFF282828) else if (isAmoled) Color(0xFF231917) else Color(0xFF2F2218),
             outline              = SkylineColors.Border,
-            outlineVariant       = Color(0xFF2A1F14),
+            outlineVariant       = if (isPureBlack) Color(0xFF333333) else if (isAmoled) Color(0xFF332622) else Color(0xFF2A1F14),
             inverseSurface       = SkylineColors.TextPrimary,
             inverseOnSurface     = Color(0xFF111111),
             inversePrimary       = SkylineColors.AmberDim,
@@ -335,13 +421,13 @@ fun SiftTheme(
             onTertiaryContainer = SkylineColors.TextPrimary,
             background         = SkylineColors.Background,
             surface            = SkylineColors.Surface,
-            onSurface          = LightTextPrimary,
-            onSurfaceVariant   = LightTextSecondary,
+            onSurface          = SkylineColors.TextPrimary,
+            onSurfaceVariant   = SkylineColors.TextDim,
             outline            = SkylineColors.Border,
             outlineVariant     = SkylineColors.Border,
             surfaceVariant     = SkylineColors.Surface2,
             surfaceContainer   = SkylineColors.Surface2,
-            surfaceContainerHigh = SkylineColors.Border
+            surfaceContainerHigh = SkylineColors.ContainerTertiary
         )
     }
 
@@ -359,14 +445,29 @@ fun SiftTheme(
                 window.isNavigationBarContrastEnforced = false
                 window.isStatusBarContrastEnforced = false
             }
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
-            WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !darkTheme
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !effectiveDark
+            WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !effectiveDark
         }
     }
 
     val customTypography = getSkylineTypography(fontStyle, textDecorations, mainTextScale, subTextScale)
 
-    val expressiveColors = if (darkTheme) {
+    val expressiveColors = when {
+        isPureBlack -> PureBlackExpressiveColorScheme.copy(
+            accent = if (isDynamic || !isCocoa) hsl(effectiveHue, 82f, (74f + lightnessOffset).coerceIn(45f, 90f)) else Color(0xFFFFFFFF),
+            ink = Color(0xFF000000),
+            sand = if (isDynamic || !isCocoa) hsl(effectiveHue + 25f, 70f, 75f) else Color(0xFFE5E5E5),
+            text = if (invertText) Color.Black else Color(0xFFFFFFFF),
+            muted = if (invertText) Color(0xFF444444) else Color(0xFFB3B3B3)
+        )
+        isPureWhite -> PureWhiteExpressiveColorScheme.copy(
+            accent = if (isDynamic || !isCocoa) hsl(effectiveHue, 72f, (46f + lightnessOffset).coerceIn(30f, 65f)) else Color(0xFF000000),
+            ink = Color(0xFFFFFFFF),
+            sand = if (isDynamic || !isCocoa) hsl(effectiveHue + 25f, 65f, 35f) else Color(0xFF222222),
+            text = if (invertText) Color.White else Color(0xFF000000),
+            muted = if (invertText) Color(0xFFCCCCCC) else Color(0xFF5A5A5A)
+        )
+        effectiveDark -> {
         if (isAmoled) {
             if (isCocoa) {
                 AmoledExpressiveColorScheme.copy(
@@ -375,13 +476,16 @@ fun SiftTheme(
                 )
             } else {
                 AmoledExpressiveColorScheme.copy(
+                    container = hsl(effectiveHue, 16f, 9f),
+                    card = hsl(effectiveHue, 18f, 14f),
+                    insetCard = hsl(effectiveHue, 20f, 18f),
                     accent = hsl(effectiveHue, 82f, (74f + lightnessOffset).coerceIn(45f, 90f)),
                     ink = hsl(effectiveHue, 40f, 15f),
                     sand = hsl(effectiveHue + 25f, 70f, 75f),
                     text = if (invertText) Color.Black else hsl(effectiveHue, 25f, 94f),
                     muted = if (invertText) Color(0xFF444444) else hsl(effectiveHue, 20f, 72f),
                     line = hsl(effectiveHue, 25f, 85f),
-                    lineAlpha = 0.10f,
+                    lineAlpha = 0.18f,
                     shadow = Color(0x99000000),
                     glow = hsl(effectiveHue, 25f, 35f).let {
                         it.copy(alpha = it.alpha * 0.50f)
@@ -410,28 +514,30 @@ fun SiftTheme(
                 glow = hsl(effectiveHue, 25f, 35f)
             )
         }
-    } else {
-        if (isCocoa) {
-            LightExpressiveColorScheme.copy(
-                text = if (invertText) Color.White else ExpressiveTokens.LightText,
-                muted = if (invertText) Color(0xFFCCCCCC) else ExpressiveTokens.LightMuted
-            )
-        } else {
-            ExpressiveColorScheme(
-                bg = hsl(effectiveHue, 25f, (97f + lightnessOffset).coerceIn(90f, 99f)),
-                container = hsl(effectiveHue, 32f, (89f + lightnessOffset).coerceIn(78f, 95f)),
-                card = hsl(effectiveHue, 30f, (81f + lightnessOffset).coerceIn(68f, 88f)),
-                insetCard = hsl(effectiveHue, 32f, (71f + lightnessOffset).coerceIn(58f, 80f)),
-                accent = hsl(effectiveHue, 72f, (48f + lightnessOffset).coerceIn(30f, 70f)),
-                ink = Color(0xFFFFF8F2),
-                sand = hsl(effectiveHue + 25f, 65f, 35f),
-                text = if (invertText) Color.White else hsl(effectiveHue, 40f, 12f),
-                muted = if (invertText) Color(0xFFCCCCCC) else hsl(effectiveHue, 25f, 35f),
-                line = hsl(effectiveHue, 25f, 25f),
-                lineAlpha = 0.09f,
-                shadow = hsl(effectiveHue, 35f, 25f).copy(alpha = 0.22f),
-                glow = hsl(effectiveHue, 45f, (80f + lightnessOffset).coerceIn(60f, 85f)).copy(alpha = 0.4f)
-            )
+        }
+        else -> {
+            if (isCocoa) {
+                LightExpressiveColorScheme.copy(
+                    text = if (invertText) Color.White else ExpressiveTokens.LightText,
+                    muted = if (invertText) Color(0xFFCCCCCC) else ExpressiveTokens.LightMuted
+                )
+            } else {
+                ExpressiveColorScheme(
+                    bg = hsl(effectiveHue, 25f, (97f + lightnessOffset).coerceIn(90f, 99f)),
+                    container = hsl(effectiveHue, 32f, (89f + lightnessOffset).coerceIn(78f, 95f)),
+                    card = hsl(effectiveHue, 30f, (81f + lightnessOffset).coerceIn(68f, 88f)),
+                    insetCard = hsl(effectiveHue, 32f, (71f + lightnessOffset).coerceIn(58f, 80f)),
+                    accent = hsl(effectiveHue, 72f, (48f + lightnessOffset).coerceIn(30f, 70f)),
+                    ink = Color(0xFFFFF8F2),
+                    sand = hsl(effectiveHue + 25f, 65f, 35f),
+                    text = if (invertText) Color.White else hsl(effectiveHue, 40f, 12f),
+                    muted = if (invertText) Color(0xFFCCCCCC) else hsl(effectiveHue, 25f, 35f),
+                    line = hsl(effectiveHue, 25f, 25f),
+                    lineAlpha = 0.09f,
+                    shadow = hsl(effectiveHue, 35f, 25f).copy(alpha = 0.22f),
+                    glow = hsl(effectiveHue, 45f, (80f + lightnessOffset).coerceIn(60f, 85f)).copy(alpha = 0.4f)
+                )
+            }
         }
     }
 
@@ -439,9 +545,27 @@ fun SiftTheme(
 
     CompositionLocalProvider(
         LocalExpressiveColors provides expressiveColors,
-        com.ripple.filemanager.ui.expressive.LocalCornerRoundness provides cornerRoundness,
+        com.ripple.filemanager.ui.expressive.LocalCornerRoundness provides (
+            if (cornerCustomEnabled) (cornerTopStart + cornerTopEnd + cornerBottomEnd + cornerBottomStart) / 4f else cornerRoundness
+        ),
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
+            density = androidx.compose.ui.platform.LocalDensity.current.density * uiScale,
+            fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        ),
+        com.ripple.filemanager.ui.expressive.LocalFolderIconShape provides folderIconShape,
+        com.ripple.filemanager.ui.expressive.LocalCornerSettings provides com.ripple.filemanager.ui.expressive.CornerSettings(
+            custom = cornerCustomEnabled,
+            topStart = cornerTopStart,
+            topEnd = cornerTopEnd,
+            bottomEnd = cornerBottomEnd,
+            bottomStart = cornerBottomStart
+        ),
         com.ripple.filemanager.ui.expressive.LocalGridCardScale provides gridCardScale,
         com.ripple.filemanager.ui.expressive.LocalFolderContainerStyle provides folderContainerStyle,
+        com.ripple.filemanager.ui.expressive.LocalSearchBarStyle provides searchBarStyle,
+        com.ripple.filemanager.ui.expressive.LocalSearchAllStorage provides searchAllStorage,
+        com.ripple.filemanager.ui.expressive.LocalOnToggleSearchScope provides onToggleSearchScope,
+        com.ripple.filemanager.ui.expressive.LocalOnAiCommand provides onAiCommand,
         com.ripple.filemanager.ui.expressive.LocalIconShapeType provides iconShape,
         LocalAppFont provides currentAppFont
     ) {

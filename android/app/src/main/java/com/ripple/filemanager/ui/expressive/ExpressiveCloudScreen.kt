@@ -1,6 +1,8 @@
 package com.ripple.filemanager.ui.expressive
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -535,6 +537,7 @@ fun ExpressiveCloudScreen(
                     }
 
                     // Pagination indicator dots
+                    val dotsReduced = ExpressiveMotion.isReducedMotion()
                     if (activeConnections.size > 1) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Row(
@@ -543,12 +546,22 @@ fun ExpressiveCloudScreen(
                         ) {
                             activeConnections.forEachIndexed { index, _ ->
                                 val isSelected = index == currentConnectionIndex
+                                val dotWidth by animateDpAsState(
+                                    targetValue = if (isSelected) 18.dp else 5.dp,
+                                    animationSpec = if (dotsReduced) snap() else ExpressiveMotion.DpSpringSpec,
+                                    label = "cloud_dot_width"
+                                )
+                                val dotColor by animateColorAsState(
+                                    targetValue = if (isSelected) colors.accent else colors.muted.copy(alpha = 0.35f),
+                                    animationSpec = if (dotsReduced) snap() else ExpressiveMotion.EffectsColorSpec,
+                                    label = "cloud_dot_color"
+                                )
                                 Box(
                                     modifier = Modifier
                                         .height(4.dp)
-                                        .width(if (isSelected) 18.dp else 5.dp)
+                                        .width(dotWidth)
                                         .clip(CircleShape)
-                                        .background(if (isSelected) colors.accent else colors.muted.copy(alpha = 0.35f))
+                                        .background(dotColor)
                                         .clickable { switchConnection(index) }
                                 )
                             }
@@ -570,13 +583,21 @@ fun ExpressiveCloudScreen(
             }
 
             // Breadcrumbs for subfolder navigation within cloud connection
-            if (!isAtRoot) {
-                BrowseBreadcrumbs(
-                    currentLocation = state.location,
-                    rootPath = activeConn.rootLocation,
-                    onNavigate = { onAction(AppAction.SetLocation(it)) }
-                )
-                Spacer(modifier = Modifier.height(8.dp))
+            val cloudReduced = ExpressiveMotion.isReducedMotion()
+            AnimatedVisibility(
+                visible = !isAtRoot,
+                enter = ExpressiveMotion.expandFadeEnter(cloudReduced),
+                exit = ExpressiveMotion.shrinkFadeExit(cloudReduced)
+            ) {
+                Column {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    BrowseBreadcrumbs(
+                        currentLocation = state.location,
+                        rootPath = activeConn.rootLocation,
+                        onNavigate = { onAction(AppAction.SetLocation(it)) }
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
             }
 
             // Controls row: Sort, Filter, ViewMode
@@ -655,28 +676,34 @@ fun ExpressiveCloudScreen(
                 }
             }
 
-            if (activeFilterCount > 0) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ActiveFileFilterChipsContent(
-                        categoryFilter = cloudCategoryFilter,
-                        sizeFilter = sizeFilter,
-                        letterFilter = letterFilter,
-                        dateFilter = dateFilter,
-                        selectedExtension = selectedExtension,
-                        onClearCategory = { cloudCategoryFilter = "all" },
-                        onClearSize = { sizeFilter = FileSizeFilter.ALL },
-                        onClearLetter = { letterFilter = FileLetterFilter.ALL },
-                        onClearDate = { dateFilter = FileDateFilter.ALL },
-                        onClearExtension = { selectedExtension = null },
-                        onClearAll = resetCloudFilters
-                    )
+            AnimatedVisibility(
+                visible = activeFilterCount > 0,
+                enter = ExpressiveMotion.expandFadeEnter(cloudReduced),
+                exit = ExpressiveMotion.shrinkFadeExit(cloudReduced)
+            ) {
+                Column {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ActiveFileFilterChipsContent(
+                            categoryFilter = cloudCategoryFilter,
+                            sizeFilter = sizeFilter,
+                            letterFilter = letterFilter,
+                            dateFilter = dateFilter,
+                            selectedExtension = selectedExtension,
+                            onClearCategory = { cloudCategoryFilter = "all" },
+                            onClearSize = { sizeFilter = FileSizeFilter.ALL },
+                            onClearLetter = { letterFilter = FileLetterFilter.ALL },
+                            onClearDate = { dateFilter = FileDateFilter.ALL },
+                            onClearExtension = { selectedExtension = null },
+                            onClearAll = resetCloudFilters
+                        )
+                    }
                 }
             }
 
@@ -808,7 +835,9 @@ fun ExpressiveCloudScreen(
                                     onSelect = { onAction(AppAction.ToggleSelection(file.id)) },
                                     onClick = { onFileClick(file) },
                                     onMenuClick = { onFileMenuClick(file) },
-                                    modifier = Modifier.animateItem(placementSpec = ExpressiveMotion.IntOffsetSpringSpec)
+                                    modifier = Modifier.animateItem(
+                                        placementSpec = if (reduced) snap() else ExpressiveMotion.IntOffsetSpringSpec
+                                    )
                                 )
                             }
                         }
@@ -829,7 +858,9 @@ fun ExpressiveCloudScreen(
                                     onClick = { onFileClick(file) },
                                     onMenuClick = { onFileMenuClick(file) },
                                     columns = columns,
-                                    modifier = Modifier.animateItem(placementSpec = ExpressiveMotion.IntOffsetSpringSpec)
+                                    modifier = Modifier.animateItem(
+                                        placementSpec = if (reduced) snap() else ExpressiveMotion.IntOffsetSpringSpec
+                                    )
                                 )
                             }
                         }

@@ -36,7 +36,7 @@ fun ExpressiveConfirmationSheet(
         sheetState = sheetState,
         dragHandle = null,
         containerColor = colors.container,
-        shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+        shape = RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp)
     ) {
         Column(
             modifier = Modifier
@@ -102,7 +102,7 @@ fun ExpressiveConfirmationSheet(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = cornerShape(24f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.card,
                         contentColor = colors.text
@@ -122,7 +122,7 @@ fun ExpressiveConfirmationSheet(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = cornerShape(24f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.accent,
                         contentColor = colors.ink
@@ -183,7 +183,7 @@ fun ExpressiveConfirmationDialog(
         confirmButton = {
             Button(
                 onClick = onConfirm,
-                shape = RoundedCornerShape(24.dp),
+                shape = cornerShape(24f),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.accent,
                     contentColor = colors.ink
@@ -200,7 +200,7 @@ fun ExpressiveConfirmationDialog(
         dismissButton = {
             Button(
                 onClick = onDismissRequest,
-                shape = RoundedCornerShape(24.dp),
+                shape = cornerShape(24f),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colors.card,
                     contentColor = colors.text

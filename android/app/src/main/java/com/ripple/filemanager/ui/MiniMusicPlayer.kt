@@ -1,10 +1,12 @@
 package com.ripple.filemanager.ui
 
 import android.graphics.BitmapFactory
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.*
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +53,7 @@ import com.ripple.filemanager.ui.expressive.ExpressiveWavySeekBar
 import com.ripple.filemanager.ui.expressive.pressScale
 import com.ripple.filemanager.ui.theme.LocalAppFont
 import java.util.Locale
+import com.ripple.filemanager.ui.expressive.cornerShape
 
 /**
  * Revamped Mini Music Player:
@@ -80,9 +83,10 @@ fun MiniMusicPlayer(
     val haptics = LocalHaptics.current
 
     var isExpanded by remember { mutableStateOf(false) }
+    val reduced = com.ripple.filemanager.ui.expressive.ExpressiveMotion.isReducedMotion()
     val chevronRotation by animateFloatAsState(
         targetValue = if (isExpanded) 180f else 0f,
-        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        animationSpec = if (reduced) snap() else com.ripple.filemanager.ui.expressive.ExpressiveMotion.SpatialDefault,
         label = "mini_player_chevron"
     )
 
@@ -92,7 +96,7 @@ fun MiniMusicPlayer(
 
     val animatedProgress by animateFloatAsState(
         targetValue = progressFraction,
-        animationSpec = tween(150),
+        animationSpec = if (reduced) snap() else tween(150),
         label = "mini_player_progress"
     )
 
@@ -111,18 +115,15 @@ fun MiniMusicPlayer(
             .fillMaxWidth()
             .shadow(
                 elevation = 10.dp,
-                shape = RoundedCornerShape(26.dp),
+                shape = cornerShape(36f),
                 ambientColor = Color.Transparent,
                 spotColor = colors.shadow.copy(alpha = 0.28f)
             )
-            .clip(RoundedCornerShape(26.dp))
+            .clip(cornerShape(36f))
             .background(colors.container)
-            .border(
-                width = 1.dp,
-                color = colors.line.copy(alpha = colors.lineAlpha),
-                shape = RoundedCornerShape(26.dp)
+            .animateContentSize(
+                animationSpec = if (reduced) snap() else com.ripple.filemanager.ui.expressive.ExpressiveMotion.IntSizeSpringSpec
             )
-            .animateContentSize(animationSpec = tween(220, easing = FastOutSlowInEasing))
     ) {
         // Centered Action Sheet Grab Handle
         Box(
@@ -174,8 +175,7 @@ fun MiniMusicPlayer(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .clip(RoundedCornerShape(12.dp))
-                                .border(1.dp, colors.line.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
+                                .clip(cornerShape(22f))
                         )
                     } else {
                         CookieIcon(
@@ -242,10 +242,11 @@ fun MiniMusicPlayer(
                 }
 
                 // Accent Play/Pause Pill Button
+                val playInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
                         .size(38.dp)
-                        .pressScale(pressedScale = 0.92f)
+                        .pressScale(pressedScale = 0.90f, interactionSource = playInteraction)
                         .shadow(
                             elevation = 4.dp,
                             shape = CircleShape,
@@ -254,18 +255,34 @@ fun MiniMusicPlayer(
                         )
                         .clip(CircleShape)
                         .background(colors.accent)
-                        .clickable {
+                        .clickable(
+                            interactionSource = playInteraction,
+                            indication = null
+                        ) {
                             haptics.tap()
                             onAction(AppAction.ToggleAudioPlayback)
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = if (state.isAudioPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (state.isAudioPlaying) stringResource(R.string.pause) else stringResource(R.string.play),
-                        tint = colors.ink,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    AnimatedContent(
+                        targetState = state.isAudioPlaying,
+                        transitionSpec = {
+                            if (reduced) {
+                                fadeIn(snap()) togetherWith fadeOut(snap())
+                            } else {
+                                com.ripple.filemanager.ui.expressive.ExpressiveMotion.popEnter(false) togetherWith
+                                    com.ripple.filemanager.ui.expressive.ExpressiveMotion.popExit(false)
+                            }
+                        },
+                        label = "mini_play_pause"
+                    ) { playing ->
+                        Icon(
+                            imageVector = if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = if (playing) stringResource(R.string.pause) else stringResource(R.string.play),
+                            tint = colors.ink,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
 
                 IconButton(
@@ -318,7 +335,11 @@ fun MiniMusicPlayer(
         }
 
         // Integrated Wavy Progress Line (visible in collapsed state)
-        if (!isExpanded) {
+        AnimatedVisibility(
+            visible = !isExpanded,
+            enter = com.ripple.filemanager.ui.expressive.ExpressiveMotion.expandFadeEnter(reduced),
+            exit = com.ripple.filemanager.ui.expressive.ExpressiveMotion.shrinkFadeExit(reduced)
+        ) {
             ExpressiveWavyLinearProgress(
                 progress = animatedProgress,
                 activeColor = colors.accent,
@@ -332,7 +353,11 @@ fun MiniMusicPlayer(
         }
 
         // Expanded Action Sheet Content
-        if (isExpanded) {
+        AnimatedVisibility(
+            visible = isExpanded,
+            enter = com.ripple.filemanager.ui.expressive.ExpressiveMotion.expandFadeEnter(reduced),
+            exit = com.ripple.filemanager.ui.expressive.ExpressiveMotion.shrinkFadeExit(reduced)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -394,17 +419,21 @@ fun MiniMusicPlayer(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // -10s button
+                    val rewindInteraction = remember { MutableInteractionSource() }
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .pressScale(pressedScale = 0.94f, interactionSource = rewindInteraction)
+                            .clip(cornerShape(22f))
                             .background(colors.card)
-                            .border(1.dp, colors.line.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
-                            .clickable {
+                            .clickable(
+                                interactionSource = rewindInteraction,
+                                indication = LocalIndication.current
+                            ) {
                                 haptics.tap()
                                 val target = (audioPosition - 10000L).coerceAtLeast(0L)
                                 onAction(AppAction.SeekAudio(target))
                             }
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -417,24 +446,28 @@ fun MiniMusicPlayer(
                         Text(
                             text = "-10s",
                             fontFamily = LocalAppFont.current,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
                             color = colors.text
                         )
                     }
 
                     // +10s button
+                    val forwardInteraction = remember { MutableInteractionSource() }
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .pressScale(pressedScale = 0.94f, interactionSource = forwardInteraction)
+                            .clip(cornerShape(22f))
                             .background(colors.card)
-                            .border(1.dp, colors.line.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
-                            .clickable {
+                            .clickable(
+                                interactionSource = forwardInteraction,
+                                indication = LocalIndication.current
+                            ) {
                                 haptics.tap()
                                 val target = (audioPosition + 10000L).coerceAtMost(state.audioDuration)
                                 onAction(AppAction.SeekAudio(target))
                             }
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -447,8 +480,8 @@ fun MiniMusicPlayer(
                         Text(
                             text = "+10s",
                             fontFamily = LocalAppFont.current,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
                             color = colors.text
                         )
                     }
@@ -456,22 +489,26 @@ fun MiniMusicPlayer(
                     Spacer(modifier = Modifier.weight(1f))
 
                     // Full Player Pill Button
+                    val fullPlayerInteraction = remember { MutableInteractionSource() }
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.accent.copy(alpha = 0.18f))
-                            .border(1.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                            .clickable {
+                            .pressScale(pressedScale = 0.94f, interactionSource = fullPlayerInteraction)
+                            .clip(cornerShape(22f))
+                            .background(colors.accent)
+                            .clickable(
+                                interactionSource = fullPlayerInteraction,
+                                indication = LocalIndication.current
+                            ) {
                                 haptics.tap()
                                 onAction(AppAction.SetShowFullScreenPlayer(true))
                             }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.OpenInFull,
                             contentDescription = null,
-                            tint = colors.accent,
+                            tint = colors.ink,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -480,7 +517,7 @@ fun MiniMusicPlayer(
                             fontFamily = LocalAppFont.current,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = colors.accent
+                            color = colors.ink
                         )
                     }
                 }

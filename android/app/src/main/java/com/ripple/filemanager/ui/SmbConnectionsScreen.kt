@@ -27,10 +27,13 @@ import com.ripple.filemanager.ConnectionStatus
 import com.ripple.filemanager.R
 import com.ripple.filemanager.SmbState
 import com.ripple.filemanager.data.smb.SmbConnection
+import com.ripple.filemanager.data.smb.SmbStore
 import com.ripple.filemanager.ui.expressive.CookieIcon
 import com.ripple.filemanager.ui.expressive.ExpressiveTheme
 import com.ripple.filemanager.ui.expressive.ExpressiveTokens
 import com.ripple.filemanager.ui.theme.LocalAppFont
+import com.ripple.filemanager.ui.expressive.cornerShape
+import com.ripple.filemanager.ui.expressive.cornerScale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,21 +44,38 @@ fun SmbConnectionsDialog(
 ) {
     val haptics = com.ripple.filemanager.haptics.LocalHaptics.current
     val colors = ExpressiveTheme.colors
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val smbStore = remember(context) { SmbStore(context) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showAddForm by remember { mutableStateOf(state.savedConnections.isEmpty()) }
+    var editingConnection by remember { mutableStateOf<SmbConnection?>(null) }
 
-    if (showAddForm) {
+    if (showAddForm || editingConnection != null) {
+        val editing = editingConnection
+        val initialPwd = remember(editing?.id) {
+            editing?.let { smbStore.getPassword(it.id).orEmpty() }.orEmpty()
+        }
         SmbFormDialog(
+            initialConnection = editing,
+            initialPassword = initialPwd,
             onSave = { connection, password ->
+                val wasEditing = editing != null
                 onAction(AppAction.SmbAction.AddConnection(connection, password))
+                if (!wasEditing || state.activeConnectionId == connection.id) {
+                    onAction(AppAction.SmbAction.Connect(connection.id))
+                }
                 showAddForm = false
-                onDismiss()
+                editingConnection = null
+                if (!wasEditing) {
+                    onDismiss()
+                }
             },
             onDismiss = {
-                if (state.savedConnections.isEmpty()) {
+                if (state.savedConnections.isEmpty() && editing == null) {
                     onDismiss()
                 } else {
                     showAddForm = false
+                    editingConnection = null
                 }
             }
         )
@@ -65,7 +85,7 @@ fun SmbConnectionsDialog(
             sheetState = sheetState,
             dragHandle = null,
             containerColor = colors.container,
-            shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+            shape = RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp)
         ) {
             Column(
                 modifier = Modifier
@@ -97,15 +117,15 @@ fun SmbConnectionsDialog(
                     CookieIcon(
                         icon = Icons.Outlined.Dns,
                         bgColor = pastel,
-                        size = 46.dp,
+                        size = 60.dp,
                         lobes = 8
                     )
                     Spacer(modifier = Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.smb_connections_title),
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
                             fontFamily = LocalAppFont.current,
                             color = colors.text,
                             maxLines = 1,
@@ -143,6 +163,9 @@ fun SmbConnectionsDialog(
                                 onAction(AppAction.SmbAction.Connect(conn.id))
                                 onDismiss()
                             },
+                            onEdit = {
+                                editingConnection = conn
+                            },
                             onDelete = { onAction(AppAction.SmbAction.DeleteConnection(conn.id)) },
                             onStop = { onAction(AppAction.SmbAction.Disconnect(conn.id)) }
                         )
@@ -166,8 +189,8 @@ fun SmbConnectionsDialog(
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(24.dp),
+                            .height(56.dp),
+                        shape = cornerShape(28f),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.card,
                             contentColor = colors.text
@@ -176,7 +199,7 @@ fun SmbConnectionsDialog(
                         Text(
                             text = stringResource(R.string.close),
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.Bold,
                             fontFamily = LocalAppFont.current
                         )
                     }
@@ -188,8 +211,8 @@ fun SmbConnectionsDialog(
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(24.dp),
+                            .height(56.dp),
+                        shape = cornerShape(28f),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.accent,
                             contentColor = colors.ink
@@ -200,7 +223,7 @@ fun SmbConnectionsDialog(
                         Text(
                             text = stringResource(R.string.new_connection),
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                             fontFamily = LocalAppFont.current
                         )
                     }
@@ -216,6 +239,7 @@ fun SmbConnectionItem(
     isActive: Boolean,
     status: ConnectionStatus,
     onClick: () -> Unit,
+    onEdit: () -> Unit = {},
     onDelete: () -> Unit,
     onStop: () -> Unit
 ) {
@@ -223,14 +247,15 @@ fun SmbConnectionItem(
     val colors = ExpressiveTheme.colors
     var showMenu by remember { mutableStateOf(false) }
 
+    val itemShape = cornerShape(24f)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(itemShape)
             .background(colors.card)
-            .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), RoundedCornerShape(16.dp))
+            .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), itemShape)
             .clickable(onClick = onClick)
-            .padding(14.dp)
+            .padding(16.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -254,8 +279,9 @@ fun SmbConnectionItem(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(2.dp))
+                val remoteSuffix = if (connection.effectiveRemoteHost().isNotBlank()) " · Abroad: ${connection.effectiveRemoteHost()}" else ""
                 Text(
-                    text = stringResource(R.string.smb_connection_details, connection.host, connection.port, connection.shareName),
+                    text = stringResource(R.string.smb_connection_details, connection.host, connection.port, connection.shareName) + remoteSuffix,
                     fontSize = 12.sp,
                     fontFamily = LocalAppFont.current,
                     color = colors.muted,
@@ -308,6 +334,13 @@ fun SmbConnectionItem(
                             }
                         )
                     }
+                    DropdownMenuItem(
+                        text = { Text("Edit / Set Abroad IP", fontFamily = LocalAppFont.current) },
+                        onClick = {
+                            showMenu = false
+                            onEdit()
+                        }
+                    )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.delete_label), color = MaterialTheme.colorScheme.error, fontFamily = LocalAppFont.current) },
                         onClick = {

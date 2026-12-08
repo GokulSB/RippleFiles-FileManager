@@ -8,9 +8,13 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -42,6 +46,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import java.io.File
 import androidx.activity.compose.BackHandler
@@ -433,22 +438,72 @@ fun TextViewer(
             EditorThemePreset.DARK_INK -> Color(0xFFE6E9EF)
             EditorThemePreset.HIGH_CONTRAST -> Color(0xFFFFFFFF)
         }
-        SelectionContainer {
-            Text(
-                text = textContent,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(viewerBg)
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontFamily = config.fontOption.fontFamily,
-                    fontSize = config.fontSizeSp.sp,
-                    lineHeight = (config.fontSizeSp * config.lineHeightMultiplier).sp,
-                    fontWeight = config.weightOption.fontWeight
-                ),
-                color = viewerFg
-            )
+        val charsPerPage = remember(config.fontSizeSp, config.lineHeightMultiplier) {
+            val scale = (15f / config.fontSizeSp.coerceIn(10f, 32f)) * (1.45f / config.lineHeightMultiplier.coerceIn(1.1f, 2.2f))
+            (1800 * scale).toInt().coerceIn(500, 3200)
+        }
+        val linesPerPage = remember(config.fontSizeSp, config.lineHeightMultiplier) {
+            val scale = (15f / config.fontSizeSp.coerceIn(10f, 32f)) * (1.45f / config.lineHeightMultiplier.coerceIn(1.1f, 2.2f))
+            (32 * scale).toInt().coerceIn(10, 56)
+        }
+        val pages = remember(textContent, charsPerPage, linesPerPage) {
+            paginateTextContent(textContent, charsPerPage, linesPerPage)
+        }
+        val pagerState = rememberPagerState(pageCount = { pages.size.coerceAtLeast(1) })
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(viewerBg)
+        ) {
+            VerticalPager(
+                state = pagerState,
+                beyondViewportPageCount = 1,
+                modifier = Modifier.fillMaxSize()
+            ) { pageIndex ->
+                val pageShape = dynamicRoundShape(20f)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .clip(pageShape)
+                        .background(if (viewerBg == Color.Transparent) colors.container.copy(alpha = 0.35f) else viewerBg)
+                        .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), pageShape)
+                ) {
+                    SelectionContainer {
+                        Text(
+                            text = pages[pageIndex],
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 16.dp, vertical = 16.dp),
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = config.fontOption.fontFamily,
+                                fontSize = config.fontSizeSp.sp,
+                                lineHeight = (config.fontSizeSp * config.lineHeightMultiplier).sp,
+                                fontWeight = config.weightOption.fontWeight,
+                                textAlign = config.alignOption.textAlign
+                            ),
+                            color = viewerFg
+                        )
+                    }
+                }
+            }
+            if (pages.size > 1) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = colors.container.copy(alpha = 0.92f),
+                    contentColor = colors.text,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.line.copy(alpha = colors.lineAlpha)),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 14.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.page_of_total, pagerState.currentPage + 1, pages.size),
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
+            }
         }
     }
 
@@ -463,6 +518,52 @@ fun TextViewer(
             onDismiss = { onShowAppearanceSheetChange(false) }
         )
     }
+}
+
+private fun paginateTextContent(
+    content: String,
+    maxCharsPerPage: Int,
+    maxLinesPerPage: Int
+): List<String> {
+    if (content.isEmpty()) return listOf("(Empty file)")
+    val pages = mutableListOf<String>()
+    val current = StringBuilder()
+    var currentLines = 0
+    val rawLines = content.split('\n')
+
+    for (lineIdx in rawLines.indices) {
+        val rawLine = rawLines[lineIdx]
+        var cursor = 0
+        do {
+            val remaining = rawLine.length - cursor
+            val chunkLen = minOf(remaining, maxCharsPerPage)
+            var sliceEnd = cursor + chunkLen
+            if (sliceEnd < rawLine.length) {
+                val lastSpace = rawLine.lastIndexOf(' ', sliceEnd - 1)
+                if (lastSpace > cursor + chunkLen / 2) {
+                    sliceEnd = lastSpace + 1
+                }
+            }
+            val chunk = rawLine.substring(cursor, sliceEnd)
+            val estimatedWrappedLines = maxOf(1, (chunk.length / 46) + 1)
+
+            if (current.isNotEmpty() && (current.length + chunk.length + 1 > maxCharsPerPage || currentLines + estimatedWrappedLines > maxLinesPerPage)) {
+                pages.add(current.toString().trimEnd('\n'))
+                current.setLength(0)
+                currentLines = 0
+            }
+
+            if (current.isNotEmpty()) current.append('\n')
+            current.append(chunk)
+            currentLines += estimatedWrappedLines
+            cursor = sliceEnd
+        } while (cursor < rawLine.length)
+    }
+
+    if (current.isNotEmpty()) {
+        pages.add(current.toString().trimEnd('\n'))
+    }
+    return pages.ifEmpty { listOf("(Empty file)") }
 }
 
 @Composable

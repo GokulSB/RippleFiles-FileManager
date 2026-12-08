@@ -36,7 +36,7 @@ import com.ripple.filemanager.data.core.ConflictResolution
 import java.io.File
 import kotlinx.collections.immutable.toPersistentList
 
-enum class ThemeMode { SYSTEM, LIGHT, DARK }
+enum class ThemeMode { SYSTEM, LIGHT, DARK, PURE_WHITE, PURE_BLACK }
 
 enum class DarkSurfaceStyle { STANDARD, AMOLED }
 
@@ -248,8 +248,9 @@ data class AppState(
     val showVaultScreen: Boolean = false,
     val isVaultAlwaysShown: Boolean = true,
     val isVaultTemporarilyUnhidden: Boolean = false,
-    val useDynamicSystemTheme: Boolean = false,
+    val useDynamicSystemTheme: Boolean = true,
     val showHiddenFiles: Boolean = false,
+    val showRecentFiles: Boolean = true,
     val hasSeenHideWarning: Boolean = false,
     val pendingHideConflict: PendingHideConflict? = null,
     val isGoogleDriveAuthenticated: Boolean = false,
@@ -299,8 +300,18 @@ data class AppState(
     val invertText: Boolean = false,
     val gridColumns: Int = 2,
     val gridCardScale: Float = 1.0f,
-    val folderContainerStyle: FolderContainerStyle = FolderContainerStyle.BLURRED,
+    val folderContainerStyle: FolderContainerStyle = FolderContainerStyle.TONAL_SURFACE,
+    val searchBarStyle: SearchBarStyle = SearchBarStyle.CLASSIC,
+    val searchAllStorage: Boolean = false,
     val cornerRoundness: Float = 0.5f,
+    val cornerCustomEnabled: Boolean = false,
+    val cornerTopStart: Float = 0.5f,
+    val cornerTopEnd: Float = 0.5f,
+    val cornerBottomEnd: Float = 0.5f,
+    val cornerBottomStart: Float = 0.5f,
+    val autoHideNavBar: Boolean = true,
+    val uiScale: Float = 1.0f,
+    val folderIconShape: com.ripple.filemanager.ui.expressive.FolderIconShape = com.ripple.filemanager.ui.expressive.FolderIconShape.MATCH_ICON,
     val showCleanerScreen: Boolean = false,
     val authRequestReason: AuthReason? = null,
     val authRequestPath: String? = null,
@@ -342,6 +353,8 @@ data class AppState(
     val orgDestVideos: String = "",
     val organiseProgress: Float? = null,
     val organisePendingFiles: List<FileItem> = emptyList(),
+    val showAiSearchSheet: Boolean = false,
+    val aiSearchBadges: ImmutableList<String> = persistentListOf(),
 
     val extractProgress: Float? = null,
     val isExtractPaused: Boolean = false,
@@ -465,7 +478,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val rawHue = if (prefs.contains("theme_hue")) prefs.getFloat("theme_hue", 14f) else prefs.getFloat("themeHue", 14f)
         val savedHue = if (rawHue == 262f && !prefs.contains("theme_hue_explicit")) 14f else rawHue
         val savedThemeLightness = prefs.getFloat("theme_lightness", 0f)
-        val savedDynamic = if (prefs.contains("theme_dynamic_explicit")) prefs.getBoolean("theme_dynamic", false) else false
+        val savedDynamic = when {
+            prefs.contains("theme_dynamic_explicit") -> prefs.getBoolean("theme_dynamic", true)
+            prefs.contains("theme_hue_explicit") -> false
+            else -> true
+        }
         val savedIconShape = prefs.getString("icon_shape", "COOKIE") ?: "COOKIE"
         val shapeSetting = IconShapeType.fromString(savedIconShape)
         val resolvedActiveShape = if (shapeSetting == IconShapeType.AUTO) {
@@ -481,7 +498,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val savedGridColumns = prefs.getInt("grid_columns", 2)
         val savedGridCardScale = prefs.getFloat("grid_card_scale", 1.0f).coerceIn(0.70f, 1.35f)
         val savedFolderContainerStyle = FolderContainerStyle.fromString(prefs.getString("folder_container_style", null))
+        val savedSearchBarStyle = SearchBarStyle.fromString(prefs.getString("search_bar_style", null))
         val savedCornerRoundness = prefs.getFloat("corner_roundness", 0.5f)
+        val savedCornerCustom = prefs.getBoolean("corner_custom_enabled", false)
+        val savedCornerTopStart = prefs.getFloat("corner_top_start", savedCornerRoundness)
+        val savedCornerTopEnd = prefs.getFloat("corner_top_end", savedCornerRoundness)
+        val savedCornerBottomEnd = prefs.getFloat("corner_bottom_end", savedCornerRoundness)
+        val savedCornerBottomStart = prefs.getFloat("corner_bottom_start", savedCornerRoundness)
+        val savedAutoHideNavBar = prefs.getBoolean("auto_hide_nav_bar", true)
+        val savedUiScale = prefs.getFloat("ui_scale", 1.0f).coerceIn(0.8f, 1.3f)
+        val savedFolderIconShape = runCatching {
+            com.ripple.filemanager.ui.expressive.FolderIconShape.valueOf(
+                prefs.getString("folder_icon_shape", com.ripple.filemanager.ui.expressive.FolderIconShape.MATCH_ICON.name)
+                    ?: com.ripple.filemanager.ui.expressive.FolderIconShape.MATCH_ICON.name
+            )
+        }.getOrDefault(com.ripple.filemanager.ui.expressive.FolderIconShape.MATCH_ICON)
         val savedIsListMode = prefs.getBoolean("is_list_mode", false)
         
         val hapticsMaster = prefs.getBoolean("haptics_master", true)
@@ -528,6 +559,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             themeLightnessOffset = savedThemeLightness,
             useDynamicSystemTheme = savedDynamic,
             showHiddenFiles = prefs.getBoolean("show_hidden_files", false),
+            showRecentFiles = prefs.getBoolean("show_recent_files", true),
             hasSeenHideWarning = prefs.getBoolean("has_seen_hide_warning", false),
             iconShapeSetting = shapeSetting,
             activeIconShape = resolvedActiveShape,
@@ -540,7 +572,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             gridColumns = savedGridColumns,
             gridCardScale = savedGridCardScale,
             folderContainerStyle = savedFolderContainerStyle,
+            searchBarStyle = savedSearchBarStyle,
             cornerRoundness = savedCornerRoundness,
+            cornerCustomEnabled = savedCornerCustom,
+            cornerTopStart = savedCornerTopStart,
+            cornerTopEnd = savedCornerTopEnd,
+            cornerBottomEnd = savedCornerBottomEnd,
+            cornerBottomStart = savedCornerBottomStart,
+            autoHideNavBar = savedAutoHideNavBar,
+            uiScale = savedUiScale,
+            folderIconShape = savedFolderIconShape,
             customAppName = savedCustomAppName,
             launcherPreset = savedLauncherPreset,
             miniPlayerAutoCloseSeconds = savedMiniPlayerAutoClose,
@@ -861,7 +902,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             var res = smbProvider.listFiles(location, connectionId)
             if (res.isFailure) {
                 val connection = smbStore.getConnections().find { it.id == connectionId } ?: throw Exception("Connection not found")
-                val password = smbStore.getPassword(connectionId) ?: throw Exception("Password not found")
+                val password = smbStore.getPassword(connectionId).orEmpty()
                 smbProvider.connect(connection, password).getOrThrow()
                 res = smbProvider.listFiles(location, connectionId)
             }
@@ -1491,7 +1532,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setQuery(query: String) {
-        _state.update { it.copy(query = query) }
+        _state.update { it.copy(query = query, aiSearchBadges = persistentListOf()) }
         searchJob?.cancel()
         
         if (query.isEmpty()) {
@@ -1503,7 +1544,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val isLocal = !(st.location == "mega" || st.location.startsWith("mega:") || st.location.startsWith("mega_id:") || st.location.startsWith("smb_") || st.location.startsWith("ftp_") || st.location.startsWith("sftp_") || st.location.startsWith("webdav_") || st.location.startsWith("nextcloud_") || st.location == "drive" || st.location.startsWith("drive:") || st.location.startsWith("drive_id:") || st.location == "recent" || st.location == "pinned")
                 
                 val results = if (isLocal) {
-                    repository.searchLocalFiles(st.location, query, st.showHiddenFiles)
+                    val searchRoot = if (st.searchAllStorage) "home" else st.location
+                    repository.searchLocalFiles(searchRoot, query, st.showHiddenFiles)
                 } else {
                     rawFiles.filter { it.name.contains(query, ignoreCase = true) && (st.showHiddenFiles || !it.isHidden) }
                 }
@@ -1514,10 +1556,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // Cycles: list -> 2 columns -> 3 columns -> 4 columns -> list
     fun toggleViewMode() {
-        val nextMode = !_state.value.isListMode
-        prefs.edit().putBoolean("is_list_mode", nextMode).apply()
-        _state.update { it.copy(isListMode = nextMode) }
+        val current = _state.value
+        when {
+            current.isListMode -> {
+                prefs.edit().putBoolean("is_list_mode", false).putInt("grid_columns", 2).apply()
+                _state.update { it.copy(isListMode = false, gridColumns = 2) }
+            }
+            current.gridColumns < 4 -> {
+                val next = current.gridColumns.coerceAtLeast(1) + 1
+                prefs.edit().putInt("grid_columns", next).apply()
+                _state.update { it.copy(gridColumns = next) }
+            }
+            else -> {
+                prefs.edit().putBoolean("is_list_mode", true).apply()
+                _state.update { it.copy(isListMode = true) }
+            }
+        }
     }
 
     fun setListMode(isList: Boolean) {
@@ -1901,6 +1957,175 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setAiSearchSheetVisible(visible: Boolean) {
+        _state.update { it.copy(showAiSearchSheet = visible) }
+    }
+
+    fun clearAiSearch() {
+        searchJob?.cancel()
+        _state.update { it.copy(query = "", aiSearchBadges = persistentListOf()) }
+        updateFilteredFiles()
+    }
+
+    fun runAiSearch(prompt: String) {
+        val cleaned = prompt.trim()
+        if (cleaned.isEmpty()) {
+            setAiSearchSheetVisible(false)
+            clearAiSearch()
+            return
+        }
+        val intent = com.ripple.filemanager.data.ai.OnDeviceAiSearchEngine.parseCommand(cleaned)
+        searchJob?.cancel()
+        setAiSearchSheetVisible(false)
+
+        when (intent) {
+            is com.ripple.filemanager.data.ai.AiCommandIntent.OrganiseDownloads -> {
+                organiseDownloads()
+            }
+
+            is com.ripple.filemanager.data.ai.AiCommandIntent.NavigateToSection -> {
+                _state.update { it.copy(query = "", aiSearchBadges = persistentListOf()) }
+                when (intent.sectionKey) {
+                    "home", "send" -> setLocation(intent.sectionKey)
+                    "trash" -> setTrashScreenVisible(true)
+                    "cleaner" -> setCleanerScreenVisible(true)
+                    "browse" -> {
+                        val root = Environment.getExternalStorageDirectory().absolutePath
+                        setLocation(root, "Internal storage")
+                    }
+                }
+                viewModelScope.launch { _snackbarMessage.emit("Opened ${intent.displayLabel}") }
+            }
+
+            is com.ripple.filemanager.data.ai.AiCommandIntent.NavigateToFolder -> {
+                val currentLoc = _state.value.location
+                viewModelScope.launch(Dispatchers.IO) {
+                    val targetDir = repository.resolveDirectoryByName(intent.targetName, currentLoc)
+                    kotlinx.coroutines.withContext(Dispatchers.Main) {
+                        if (targetDir != null && targetDir.isDirectory) {
+                            _state.update { it.copy(query = "", aiSearchBadges = persistentListOf()) }
+                            setLocation(targetDir.absolutePath, targetDir.name)
+                            viewModelScope.launch { _snackbarMessage.emit("Opened ${targetDir.name}") }
+                        } else {
+                            viewModelScope.launch { _snackbarMessage.emit("Could not find folder \"${intent.targetName}\"") }
+                        }
+                    }
+                }
+            }
+
+            is com.ripple.filemanager.data.ai.AiCommandIntent.MoveFiles -> {
+                val st = _state.value
+                viewModelScope.launch(Dispatchers.IO) {
+                    val sourceDir = if (intent.sourceName != null) {
+                        repository.resolveDirectoryByName(intent.sourceName, st.location)
+                    } else if (st.location.startsWith("/")) {
+                        java.io.File(st.location).takeIf { it.exists() && it.isDirectory }
+                    } else {
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                    }
+
+                    if (sourceDir == null || !sourceDir.exists() || !sourceDir.isDirectory) {
+                        _snackbarMessage.emit("Could not find source folder \"${intent.sourceName ?: st.location}\"")
+                        return@launch
+                    }
+
+                    val candidates = sourceDir.listFiles()
+                        ?.filter { it.isFile && !it.name.startsWith(".") }
+                        .orEmpty()
+                    val matched = if (intent.fileFilterQuery == null) {
+                        candidates
+                    } else {
+                        candidates.filter { f ->
+                            com.ripple.filemanager.data.ai.OnDeviceAiSearchEngine.scoreCandidate(
+                                name = f.name,
+                                path = f.absolutePath,
+                                isDirectory = false,
+                                isHidden = false,
+                                sizeBytes = f.length(),
+                                lastModifiedMs = f.lastModified(),
+                                parsed = intent.fileFilterQuery,
+                                showHiddenSetting = st.showHiddenFiles
+                            ) > 0
+                        }
+                    }
+
+                    if (matched.isEmpty()) {
+                        _snackbarMessage.emit("No matching files in ${sourceDir.name} to move")
+                        return@launch
+                    }
+
+                    val destDir = repository.resolveOrCreateMoveDestination(
+                        destName = intent.destinationName,
+                        sourceDir = sourceDir,
+                        currentLocation = st.location
+                    )
+                    val destCanonical = runCatching { destDir.canonicalPath }.getOrDefault(destDir.absolutePath)
+                    val pathsToMove = matched.mapNotNull { file ->
+                        val parentCanon = runCatching { file.parentFile?.canonicalPath }.getOrNull()
+                        if (parentCanon == destCanonical) null else file.absolutePath
+                    }
+
+                    if (pathsToMove.isEmpty()) {
+                        _snackbarMessage.emit("Files are already in ${destDir.name}")
+                        return@launch
+                    }
+
+                    try {
+                        repository.moveFiles(
+                            sourcePaths = pathsToMove,
+                            destDir = destDir.absolutePath,
+                            onProgress = {},
+                            checkPause = {}
+                        )
+                        _snackbarMessage.emit("Moved ${pathsToMove.size} file(s) from ${sourceDir.name} to ${destDir.name}")
+                        kotlinx.coroutines.withContext(Dispatchers.Main) {
+                            _state.update { it.copy(query = "", aiSearchBadges = persistentListOf()) }
+                            if (st.location.startsWith("/")) {
+                                loadFiles(st.location)
+                            } else {
+                                updateStorageStats()
+                            }
+                        }
+                    } catch (e: Exception) {
+                        _snackbarMessage.emit("Could not move files to ${destDir.name}: ${e.message ?: "Error"}")
+                    }
+                }
+            }
+
+            is com.ripple.filemanager.data.ai.AiCommandIntent.SearchFiles -> {
+                val parsed = intent.query
+                _state.update {
+                    it.copy(
+                        query = cleaned,
+                        aiSearchBadges = parsed.intentBadges.toImmutableList(),
+                        isLoading = true,
+                        files = kotlinx.collections.immutable.persistentListOf()
+                    )
+                }
+                searchJob = viewModelScope.launch(Dispatchers.Default) {
+                    val st = _state.value
+                    val isLocal = !(st.location == "mega" || st.location.startsWith("mega:") || st.location.startsWith("mega_id:") ||
+                        st.location.startsWith("smb_") || st.location.startsWith("ftp_") || st.location.startsWith("sftp_") ||
+                        st.location.startsWith("webdav_") || st.location.startsWith("nextcloud_") || st.location == "drive" ||
+                        st.location.startsWith("drive:") || st.location.startsWith("drive_id:") || st.location == "recent" || st.location == "pinned")
+
+                    val effectiveParsed = if (st.searchAllStorage) parsed.copy(searchAllStorage = true) else parsed
+                    val results = if (isLocal) {
+                        val root = if (effectiveParsed.searchAllStorage) "home" else st.location
+                        repository.aiSearchLocalFiles(root, effectiveParsed, st.showHiddenFiles)
+                    } else {
+                        com.ripple.filemanager.data.ai.OnDeviceAiSearchEngine.filterAndRank(
+                            items = rawFiles,
+                            parsed = effectiveParsed,
+                            showHiddenSetting = st.showHiddenFiles
+                        )
+                    }
+                    _state.update { it.copy(isLoading = false, files = results.toImmutableList()) }
+                }
+            }
+        }
+    }
+
     fun organiseDownloads() {
         val currentPath = _state.value.location
         val downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
@@ -2099,6 +2324,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setShowRecentFiles(show: Boolean) {
+        prefs.edit().putBoolean("show_recent_files", show).apply()
+        _state.update { it.copy(showRecentFiles = show) }
+    }
+
     fun setHasSeenHideWarning(seen: Boolean) {
         prefs.edit().putBoolean("has_seen_hide_warning", seen).apply()
         _state.update { it.copy(hasSeenHideWarning = seen) }
@@ -2257,13 +2487,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setIconShape(shape: IconShapeType) {
-        prefs.edit().putString("icon_shape", shape.name).apply()
+        prefs.edit()
+            .putString("icon_shape", shape.name)
+            .putString("folder_icon_shape", com.ripple.filemanager.ui.expressive.FolderIconShape.MATCH_ICON.name)
+            .apply()
         val resolvedActiveShape = if (shape == IconShapeType.AUTO) {
             com.ripple.filemanager.ui.expressive.AutoIconShapeSession.refresh(getApplication())
         } else {
             shape
         }
-        _state.update { it.copy(iconShapeSetting = shape, activeIconShape = resolvedActiveShape) }
+        _state.update {
+            it.copy(
+                iconShapeSetting = shape,
+                activeIconShape = resolvedActiveShape,
+                folderIconShape = com.ripple.filemanager.ui.expressive.FolderIconShape.MATCH_ICON
+            )
+        }
     }
 
     fun onAppLaunch() {
@@ -2321,9 +2560,58 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(folderContainerStyle = style) }
     }
 
+    fun setSearchBarStyle(style: SearchBarStyle) {
+        prefs.edit().putString("search_bar_style", style.name).apply()
+        _state.update { it.copy(searchBarStyle = style) }
+    }
+
+    fun setSearchAllStorage(allStorage: Boolean) {
+        if (_state.value.searchAllStorage == allStorage) return
+        _state.update { it.copy(searchAllStorage = allStorage) }
+        val q = _state.value.query
+        if (q.isNotEmpty()) {
+            setQuery(q)
+        }
+    }
+
     fun setCornerRoundness(value: Float) {
         prefs.edit().putFloat("corner_roundness", value).apply()
         _state.update { it.copy(cornerRoundness = value) }
+    }
+
+    fun setCornerSettings(enabled: Boolean, topStart: Float, topEnd: Float, bottomEnd: Float, bottomStart: Float) {
+        prefs.edit()
+            .putBoolean("corner_custom_enabled", enabled)
+            .putFloat("corner_top_start", topStart)
+            .putFloat("corner_top_end", topEnd)
+            .putFloat("corner_bottom_end", bottomEnd)
+            .putFloat("corner_bottom_start", bottomStart)
+            .apply()
+        _state.update {
+            it.copy(
+                cornerCustomEnabled = enabled,
+                cornerTopStart = topStart,
+                cornerTopEnd = topEnd,
+                cornerBottomEnd = bottomEnd,
+                cornerBottomStart = bottomStart
+            )
+        }
+    }
+
+    fun setUiScale(scale: Float) {
+        val clamped = scale.coerceIn(0.8f, 1.3f)
+        prefs.edit().putFloat("ui_scale", clamped).apply()
+        _state.update { it.copy(uiScale = clamped) }
+    }
+
+    fun setFolderIconShape(shape: com.ripple.filemanager.ui.expressive.FolderIconShape) {
+        prefs.edit().putString("folder_icon_shape", shape.name).apply()
+        _state.update { it.copy(folderIconShape = shape) }
+    }
+
+    fun setAutoHideNavBar(enabled: Boolean) {
+        prefs.edit().putBoolean("auto_hide_nav_bar", enabled).apply()
+        _state.update { it.copy(autoHideNavBar = enabled) }
     }
 
     fun createFolder(name: String) {
@@ -2465,6 +2753,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .putBoolean("theme_hue_explicit", true)
             .putBoolean("theme_dynamic", false)
             .putBoolean("useDynamicSystemTheme", false)
+            .putBoolean("theme_dynamic_explicit", true)
             .apply()
         _state.update { it.copy(themeHue = hue, useDynamicSystemTheme = false) }
     }
@@ -2790,38 +3079,105 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun handleIncomingShare(uris: List<android.net.Uri>, mimeType: String?) {
+        if (uris.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
             val context = getApplication<Application>()
-            val files = uris.mapNotNull { uri ->
-                try {
-                    SharedIncomingFile.fromUri(context, uri, mimeType)
-                } catch (e: Exception) {
-                    android.util.Log.e("MainViewModel", "Failed to parse incoming share URI $uri", e)
-                    null
-                }
-            }.filter { it.name.isNotBlank() }
+            val roots = com.ripple.filemanager.data.share.FileProviderRoots(
+                externalFilesRoot = Environment.getExternalStorageDirectory(),
+                rootDir = java.io.File("/"),
+                internalFilesDir = context.filesDir,
+                internalCacheDir = context.cacheDir,
+                externalAppFilesDir = context.getExternalFilesDir(null),
+                externalCacheDir = context.externalCacheDir,
+                externalMediaDir = context.externalMediaDirs.firstOrNull { it != null }
+            )
 
-            if (files.isEmpty()) {
+            val stagingDir = java.io.File(context.cacheDir, "send_staging")
+            val stagedItems = ArrayList<FileItem>()
+            val seenPaths = HashSet<String>()
+            var hadEmptyDirectory = false
+
+            for (uri in uris) {
+                val localTarget = com.ripple.filemanager.data.share.ShareIntentResolver.resolveFileProviderFile(
+                    uriScheme = uri.scheme,
+                    uriAuthority = uri.authority,
+                    uriPath = uri.path,
+                    packageName = context.packageName,
+                    roots = roots
+                )
+
+                if (localTarget != null && localTarget.exists()) {
+                    val expanded = com.ripple.filemanager.data.share.ShareIntentResolver.expandSharedLocalFiles(
+                        targets = listOf(localTarget),
+                        isExcluded = { path -> com.ripple.filemanager.vault.VaultManager.isVaultFileOrPath(context, path) }
+                    )
+                    if (expanded.hadEmptyDirectory) {
+                        hadEmptyDirectory = true
+                    }
+                    for (file in expanded.files) {
+                        if (seenPaths.add(file.absolutePath)) {
+                            stagedItems.add(fileToFileItem(file))
+                        }
+                    }
+                    continue
+                }
+
+                try {
+                    val parsed = SharedIncomingFile.fromUri(context, uri, mimeType)
+                    val safeName = com.ripple.filemanager.data.share.ShareIntentResolver.sanitizeSharedFileName(parsed.name)
+                    stagingDir.mkdirs()
+                    val stagedFile = java.io.File(stagingDir, "${System.currentTimeMillis()}_$safeName")
+                    val copied = context.contentResolver.openInputStream(uri)?.use { input ->
+                        stagedFile.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
+                        true
+                    } ?: false
+
+                    if (copied && stagedFile.exists()) {
+                        val item = fileToFileItem(stagedFile).copy(name = parsed.name)
+                        if (seenPaths.add(item.path)) {
+                            stagedItems.add(item)
+                        }
+                    } else {
+                        stagedFile.delete()
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.e("MainViewModel", "Failed to stage incoming share URI $uri", e)
+                }
+            }
+
+            if (stagedItems.isEmpty()) {
                 withContext(Dispatchers.Main) {
-                    showToast("No readable files in shared content")
+                    showToast(
+                        if (hadEmptyDirectory) "Selected folder has no files to send"
+                        else "No readable files in shared content"
+                    )
                 }
                 return@launch
             }
 
-            val defaultDest = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).let { dl ->
-                if (dl.exists() || dl.mkdirs()) dl.absolutePath else Environment.getExternalStorageDirectory().absolutePath
-            }
+            com.ripple.filemanager.localsend.NearbyShareRepository.clearStagedFiles()
+            com.ripple.filemanager.localsend.NearbyShareRepository.stageFiles(stagedItems)
 
             withContext(Dispatchers.Main) {
                 _state.update {
                     it.copy(
                         viewingFile = null,
-                        incomingSharePrompt = IncomingSharePrompt(
-                            files = files,
-                            selectedDestination = defaultDest
-                        )
+                        incomingSharePrompt = null,
+                        archiveFileToOpen = null,
+                        isSelectionMode = false,
+                        selectedFiles = persistentSetOf(),
+                        showVaultScreen = false,
+                        showTrashScreen = false,
+                        showCleanerScreen = false,
+                        showSettingsScreen = false,
+                        showThemeSheet = false,
+                        showAiSearchSheet = false,
+                        stagedNearbyFiles = stagedItems.toImmutableList()
                     )
                 }
+                setLocation("send")
             }
         }
     }
@@ -3737,7 +4093,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             is AppAction.SmbAction.Connect -> {
                 val connection = smbStore.getConnections().find { it.id == action.connectionId } ?: return
-                val password = smbStore.getPassword(action.connectionId) ?: return
+                val password = smbStore.getPassword(action.connectionId).orEmpty()
                 
                 _state.update { it.copy(smbState = it.smbState.copy(connectionStatus = ConnectionStatus.Connecting, error = null)) }
                 

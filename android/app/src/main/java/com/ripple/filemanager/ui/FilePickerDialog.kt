@@ -103,7 +103,7 @@ fun FilePickerDialog(
     }
 
     val dialogRadius = (28f * (cornerRoundness * 2).coerceIn(0.6f, 1.8f)).dp
-    val dialogShape = RoundedCornerShape(dialogRadius)
+    val dialogShape = cornerShape(40f)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -112,7 +112,6 @@ fun FilePickerDialog(
         Surface(
             shape = dialogShape,
             color = colors.container,
-            border = BorderStroke(1.dp, colors.line.copy(alpha = colors.lineAlpha)),
             shadowElevation = 16.dp,
             modifier = Modifier
                 .fillMaxWidth(0.94f)
@@ -121,7 +120,7 @@ fun FilePickerDialog(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(vertical = 14.dp)
+                    .padding(vertical = 18.dp)
             ) {
                 // ══════════════════════════════════════════════════════════════════════
                 // 1. TOP HEADER
@@ -150,17 +149,19 @@ fun FilePickerDialog(
                                 icon = Icons.AutoMirrored.Filled.ArrowBack,
                                 bgColor = colors.card,
                                 iconTint = colors.text,
-                                size = 38.dp,
+                                size = 48.dp,
                                 lobes = 8,
+                                shape = cornerShape(18f),
                                 description = "Back"
                             )
-                            Spacer(modifier = Modifier.width(10.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
                         }
 
                         Column {
                             Text(
                                 text = title,
-                                fontSize = 16.sp,
+                                fontSize = 22.sp,
+                                letterSpacing = (-0.4).sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = LocalAppFont.current,
                                 color = colors.text,
@@ -175,7 +176,7 @@ fun FilePickerDialog(
                                 } else {
                                     "${selectedFiles.size} item${if (selectedFiles.size == 1) "" else "s"} selected"
                                 },
-                                fontSize = 12.sp,
+                                fontSize = 14.sp,
                                 fontFamily = LocalAppFont.current,
                                 color = if (selectedFiles.isNotEmpty()) colors.accent else colors.muted
                             )
@@ -189,9 +190,10 @@ fun FilePickerDialog(
                         },
                         icon = Icons.Default.Close,
                         bgColor = colors.card,
-                        iconTint = colors.muted,
-                        size = 38.dp,
+                        iconTint = colors.text,
+                        size = 48.dp,
                         lobes = 8,
+                        shape = roundShape(),
                         description = "Close"
                     )
                 }
@@ -211,12 +213,8 @@ fun FilePickerDialog(
                     standardChips.forEach { (name, path) ->
                         val isSelected = currentPath.equals(path, ignoreCase = true)
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = roundShape(),
                             color = if (isSelected) colors.accent else colors.card,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isSelected) colors.accent else colors.line.copy(alpha = colors.lineAlpha * 0.5f)
-                            ),
                             modifier = Modifier
                                 .pressScale(0.95f)
                                 .clickable {
@@ -228,7 +226,7 @@ fun FilePickerDialog(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                             ) {
                                 Icon(
                                     imageVector = when (name) {
@@ -240,13 +238,13 @@ fun FilePickerDialog(
                                     },
                                     contentDescription = null,
                                     tint = if (isSelected) colors.ink else colors.accent,
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = name,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
                                     color = if (isSelected) colors.ink else colors.text,
                                     fontFamily = LocalAppFont.current
                                 )
@@ -264,10 +262,9 @@ fun FilePickerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(colors.insetCard)
-                        .border(1.dp, colors.line.copy(alpha = colors.lineAlpha * 0.4f), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .clip(cornerShape(24f))
+                        .background(colors.card)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -286,7 +283,7 @@ fun FilePickerDialog(
                             .replace(Environment.getExternalStorageDirectory().path, "Internal Storage")
                         Text(
                             text = displayPath,
-                            fontSize = 11.sp,
+                            fontSize = 13.sp,
                             fontFamily = LocalAppFont.current,
                             color = colors.muted,
                             maxLines = 1,
@@ -300,7 +297,7 @@ fun FilePickerDialog(
                             val isCurrentSelected = selectedFiles.containsKey(currentPath)
                             Text(
                                 text = if (isCurrentSelected) "✓ Selected" else "+ Select Folder",
-                                fontSize = 11.sp,
+                                fontSize = 13.sp,
                                 color = if (isCurrentSelected) colors.accent else colors.text,
                                 fontWeight = FontWeight.SemiBold,
                                 fontFamily = LocalAppFont.current,
@@ -437,21 +434,18 @@ fun FilePickerDialog(
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                             contentPadding = PaddingValues(vertical = 4.dp)
                         ) {
                             // Folders first
                             items(folders, key = { "folder_${it.path}" }) { folder ->
                                 val isFolderSelected = selectedFiles.containsKey(folder.path)
                                 Card(
-                                    shape = RoundedCornerShape(18.dp),
+                                    shape = cornerShape(28f),
                                     colors = CardDefaults.cardColors(
-                                        containerColor = if (isFolderSelected) colors.accent.copy(alpha = 0.12f) else colors.card
+                                        containerColor = if (isFolderSelected) colors.accent.copy(alpha = 0.18f) else colors.card
                                     ),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (isFolderSelected) colors.accent else colors.line.copy(alpha = colors.lineAlpha * 0.4f)
-                                    ),
+                                    border = if (isFolderSelected) BorderStroke(2.dp, colors.accent) else null,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .pressScale(0.97f)
@@ -469,22 +463,23 @@ fun FilePickerDialog(
                                         }
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         CookieIcon(
                                             icon = Icons.Default.Folder,
                                             bgColor = if (isFolderSelected) colors.accent else ExpressiveTokens.PastelPeach,
                                             iconTint = if (isFolderSelected) colors.ink else ExpressiveTokens.OnPastel,
-                                            size = 40.dp,
-                                            lobes = 8
+                                            size = 48.dp,
+                                            lobes = 8,
+                                            shape = folderIconShape(folder.name)
                                         )
-                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Spacer(modifier = Modifier.width(14.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = folder.name,
-                                                fontSize = 14.sp,
-                                                fontWeight = if (isFolderSelected) FontWeight.Bold else FontWeight.Medium,
+                                                fontSize = 16.sp,
+                                                fontWeight = FontWeight.Bold,
                                                 fontFamily = LocalAppFont.current,
                                                 color = colors.text,
                                                 maxLines = 1,
@@ -493,7 +488,7 @@ fun FilePickerDialog(
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Text(
                                                 text = if (isFolderSelected) "Selected" else "Folder",
-                                                fontSize = 11.sp,
+                                                fontSize = 13.sp,
                                                 fontFamily = LocalAppFont.current,
                                                 color = if (isFolderSelected) colors.accent else colors.muted
                                             )
@@ -546,14 +541,11 @@ fun FilePickerDialog(
                             items(files, key = { "file_${it.path}" }) { file ->
                                 val isSelected = selectedFiles.containsKey(file.path)
                                 Card(
-                                    shape = RoundedCornerShape(18.dp),
+                                    shape = cornerShape(28f),
                                     colors = CardDefaults.cardColors(
-                                        containerColor = if (isSelected) colors.accent.copy(alpha = 0.12f) else colors.card
+                                        containerColor = if (isSelected) colors.accent.copy(alpha = 0.18f) else colors.card
                                     ),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (isSelected) colors.accent else colors.line.copy(alpha = colors.lineAlpha * 0.4f)
-                                    ),
+                                    border = if (isSelected) BorderStroke(2.dp, colors.accent) else null,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .pressScale(0.97f)
@@ -567,20 +559,20 @@ fun FilePickerDialog(
                                         }
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         ExpressiveFileThumbnail(
                                             file = file,
                                             isSelected = isSelected,
-                                            size = 42.dp
+                                            size = 48.dp
                                         )
-                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Spacer(modifier = Modifier.width(14.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = file.name,
-                                                fontSize = 13.sp,
-                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.Bold,
                                                 fontFamily = LocalAppFont.current,
                                                 color = colors.text,
                                                 maxLines = 1,
@@ -589,7 +581,7 @@ fun FilePickerDialog(
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Text(
                                                 text = "${file.size} • ${file.changed}",
-                                                fontSize = 11.sp,
+                                                fontSize = 13.sp,
                                                 fontFamily = LocalAppFont.current,
                                                 color = colors.muted
                                             )
@@ -629,8 +621,6 @@ fun FilePickerDialog(
                 // ══════════════════════════════════════════════════════════════════════
                 // 5. BOTTOM ACTION FOOTER
                 // ══════════════════════════════════════════════════════════════════════
-                HorizontalDivider(color = colors.line.copy(alpha = colors.lineAlpha * 0.5f))
-
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -640,9 +630,8 @@ fun FilePickerDialog(
                 ) {
                     if (onOpenSystemPicker != null) {
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
+                            shape = roundShape(),
                             color = colors.card,
-                            border = BorderStroke(1.dp, colors.line.copy(alpha = colors.lineAlpha * 0.5f)),
                             modifier = Modifier
                                 .pressScale(0.95f)
                                 .clickable {
@@ -653,7 +642,7 @@ fun FilePickerDialog(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
                             ) {
                                 Icon(
                                     Icons.Outlined.FileOpen,
@@ -665,9 +654,9 @@ fun FilePickerDialog(
                                 Text(
                                     text = "System Picker",
                                     color = colors.text,
-                                    fontSize = 12.sp,
+                                    fontSize = 14.sp,
                                     fontFamily = LocalAppFont.current,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }
@@ -689,7 +678,8 @@ fun FilePickerDialog(
                                 text = stringResource(R.string.cancel),
                                 color = colors.muted,
                                 fontFamily = LocalAppFont.current,
-                                fontSize = 13.sp
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
                             )
                         }
 
@@ -699,20 +689,20 @@ fun FilePickerDialog(
                                 onFilesSelected(selectedFiles.values.toList())
                             },
                             enabled = selectedFiles.isNotEmpty(),
-                            shape = RoundedCornerShape(22.dp),
+                            shape = roundShape(),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = colors.accent,
                                 contentColor = colors.ink,
                                 disabledContainerColor = colors.insetCard,
                                 disabledContentColor = colors.muted
                             ),
-                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+                            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp)
                         ) {
                             Text(
                                 text = if (selectedFiles.isEmpty()) confirmText else "$confirmText (${selectedFiles.size})",
                                 fontFamily = LocalAppFont.current,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.sp
                             )
                         }
                     }

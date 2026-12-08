@@ -11,6 +11,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -150,13 +151,31 @@ fun VaultScreen(
         onClose()
     }
 
+    val reduced = ExpressiveMotion.isReducedMotion()
     Box(
         modifier = modifier
             .fillMaxSize()
             .appGradientBackground()
     ) {
-        when {
-            !isVaultSetup -> {
+        val vaultStep = when {
+            !isVaultSetup -> 0
+            !isVaultUnlocked -> 1
+            else -> 2
+        }
+        AnimatedContent(
+            targetState = vaultStep,
+            transitionSpec = {
+                if (reduced) {
+                    fadeIn(snap()) togetherWith fadeOut(snap())
+                } else {
+                    (fadeIn(ExpressiveMotion.FastTween) + scaleIn(initialScale = 0.96f, animationSpec = ExpressiveMotion.SpatialDefault))
+                        .togetherWith(fadeOut(ExpressiveMotion.FadeTween) + scaleOut(targetScale = 0.96f, animationSpec = ExpressiveMotion.EffectsFast))
+                }
+            },
+            label = "vault_step_transition"
+        ) { step ->
+        when (step) {
+            0 -> {
                 VaultSetupWizard(
                     onSetupCompleted = {
                         isVaultSetup = true
@@ -165,7 +184,7 @@ fun VaultScreen(
                     onClose = onClose
                 )
             }
-            !isVaultUnlocked -> {
+            1 -> {
                 VaultUnlockScreen(
                     onUnlocked = { isVaultUnlocked = true },
                     onClose = onClose
@@ -193,12 +212,13 @@ fun VaultScreen(
                 )
             }
         }
+        }
 
         if (showAddOptionsSheet) {
             ModalBottomSheet(
                 onDismissRequest = { showAddOptionsSheet = false },
                 containerColor = colors.container,
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+                shape = RoundedCornerShape(topStart = (28f * cornerScale(0)).dp, topEnd = (28f * cornerScale(1)).dp)
             ) {
                 Column(
                     modifier = Modifier
@@ -476,7 +496,7 @@ private fun VaultSetupStepOne(
                 haptics.tap()
                 onContinue()
             },
-            shape = RoundedCornerShape(26.dp),
+            shape = cornerShape(30f),
             colors = ButtonDefaults.buttonColors(
                 containerColor = colors.accent,
                 contentColor = colors.ink
@@ -589,7 +609,7 @@ private fun VaultSetupStepTwo(
             placeholder = { Text("At least 4 characters", fontFamily = LocalAppFont.current) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
+            shape = cornerShape(24f),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = colors.card,
                 unfocusedContainerColor = colors.card,
@@ -627,7 +647,7 @@ private fun VaultSetupStepTwo(
             placeholder = { Text("Re-enter master password", fontFamily = LocalAppFont.current) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
+            shape = cornerShape(24f),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = colors.card,
                 unfocusedContainerColor = colors.card,
@@ -685,7 +705,7 @@ private fun VaultSetupStepTwo(
             placeholder = { Text("e.g. My first car + hometown", fontFamily = LocalAppFont.current) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
+            shape = cornerShape(24f),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = colors.card,
                 unfocusedContainerColor = colors.card,
@@ -724,7 +744,7 @@ private fun VaultSetupStepTwo(
                 }
             },
             enabled = isValid,
-            shape = RoundedCornerShape(26.dp),
+            shape = cornerShape(30f),
             colors = ButtonDefaults.buttonColors(
                 containerColor = colors.accent,
                 contentColor = colors.ink,
@@ -850,7 +870,7 @@ private fun VaultSetupStepThree(
 
         // Alert Warning Box
         Card(
-            shape = RoundedCornerShape(22.dp),
+            shape = cornerShape(28f),
             colors = CardDefaults.cardColors(containerColor = Color(0xFFE6A700).copy(alpha = 0.12f)),
             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE6A700).copy(alpha = 0.4f)),
             modifier = Modifier.fillMaxWidth()
@@ -890,7 +910,7 @@ private fun VaultSetupStepThree(
 
         // Password Preview Card
         Card(
-            shape = RoundedCornerShape(22.dp),
+            shape = cornerShape(28f),
             colors = CardDefaults.cardColors(containerColor = colors.card),
             border = androidx.compose.foundation.BorderStroke(1.dp, colors.line.copy(alpha = colors.lineAlpha)),
             modifier = Modifier.fillMaxWidth()
@@ -964,7 +984,7 @@ private fun VaultSetupStepThree(
                 haptics.tap()
                 createDocumentLauncher.launch("ripple_vault_password_backup.txt")
             },
-            shape = RoundedCornerShape(22.dp),
+            shape = cornerShape(28f),
             border = androidx.compose.foundation.BorderStroke(
                 1.5.dp,
                 if (isSavedToFile) colors.accent else colors.line.copy(alpha = colors.lineAlpha)
@@ -1009,7 +1029,7 @@ private fun VaultSetupStepThree(
                 }
                 context.startActivity(Intent.createChooser(shareIntent, "Share or Save Password"))
             },
-            shape = RoundedCornerShape(22.dp),
+            shape = cornerShape(28f),
             border = androidx.compose.foundation.BorderStroke(1.dp, colors.line.copy(alpha = colors.lineAlpha)),
             colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.card),
             modifier = Modifier
@@ -1075,7 +1095,7 @@ private fun VaultSetupStepThree(
                 }
             },
             enabled = isAcknowledged,
-            shape = RoundedCornerShape(26.dp),
+            shape = cornerShape(30f),
             colors = ButtonDefaults.buttonColors(
                 containerColor = colors.accent,
                 contentColor = colors.ink,
@@ -1105,7 +1125,7 @@ private fun SetupInfoCard(
 ) {
     val colors = ExpressiveTheme.colors
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = cornerShape(28f),
         colors = CardDefaults.cardColors(containerColor = colors.card),
         border = androidx.compose.foundation.BorderStroke(1.dp, colors.line.copy(alpha = colors.lineAlpha)),
         modifier = Modifier.fillMaxWidth()
@@ -1259,7 +1279,7 @@ private fun VaultUnlockScreen(
             label = { Text("Vault Password", fontFamily = LocalAppFont.current) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
+            shape = cornerShape(24f),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = colors.card,
                 unfocusedContainerColor = colors.card,
@@ -1324,7 +1344,7 @@ private fun VaultUnlockScreen(
 
             AnimatedVisibility(visible = showHint) {
                 Card(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = cornerShape(22f),
                     colors = CardDefaults.cardColors(containerColor = colors.card),
                     border = androidx.compose.foundation.BorderStroke(1.dp, colors.line.copy(alpha = colors.lineAlpha)),
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
@@ -1385,7 +1405,7 @@ private fun VaultUnlockScreen(
                 }
             },
             enabled = password.isNotEmpty(),
-            shape = RoundedCornerShape(26.dp),
+            shape = cornerShape(30f),
             colors = ButtonDefaults.buttonColors(
                 containerColor = colors.accent,
                 contentColor = colors.ink,
@@ -1703,7 +1723,7 @@ private fun VaultBrowserScreen(
                         },
                         containerColor = colors.accent,
                         contentColor = colors.ink,
-                        shape = RoundedCornerShape(24.dp),
+                        shape = cornerShape(24f),
                         icon = {
                             Icon(
                                 imageVector = Icons.Outlined.SettingsBackupRestore,
@@ -1728,7 +1748,7 @@ private fun VaultBrowserScreen(
                     },
                     containerColor = colors.accent,
                     contentColor = colors.ink,
-                    shape = RoundedCornerShape(24.dp),
+                    shape = cornerShape(24f),
                     icon = {
                         Icon(
                             imageVector = Icons.Outlined.Add,
@@ -1996,7 +2016,7 @@ private fun VaultBrowserScreen(
                                         haptics.tap()
                                         onAddFilesClick()
                                     },
-                                    shape = RoundedCornerShape(22.dp),
+                                    shape = cornerShape(28f),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = colors.accent,
                                         contentColor = colors.ink
@@ -2021,7 +2041,7 @@ private fun VaultBrowserScreen(
                                         haptics.tap()
                                         onAddFoldersClick()
                                     },
-                                    shape = RoundedCornerShape(22.dp),
+                                    shape = cornerShape(28f),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = colors.card,
                                         contentColor = colors.text
@@ -2121,7 +2141,7 @@ private fun VaultBrowserScreen(
         ModalBottomSheet(
             onDismissRequest = { selectedFileForMenu = null },
             containerColor = colors.container,
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            shape = RoundedCornerShape(topStart = (28f * cornerScale(0)).dp, topEnd = (28f * cornerScale(1)).dp)
         ) {
             Column(
                 modifier = Modifier
@@ -2252,17 +2272,14 @@ private fun VaultCategoryCookieTile(
     val colors = ExpressiveTheme.colors
     val pastel = ExpressiveTokens.categoryPastel(item.pastelKey)
     val roundness = LocalCornerRoundness.current
-    val tileRadius = (22f * (roundness * 2).coerceIn(0f, 2f)).dp
+    val tileRadius = (30f * (roundness * 2).coerceIn(0f, 2f)).dp
     val tileShape = RoundedCornerShape(tileRadius)
+    val onPastel = ExpressiveTokens.OnPastel
 
-    val isDark = colors.bg.luminance() < 0.5f
-    val tintAlpha = if (isDark) 0.08f else 0.06f
-    val tileBg = remember(pastel, colors.card, tintAlpha) {
-        pastel.copy(alpha = tintAlpha).compositeOver(colors.card)
-    }
+    val tileBg = pastel
 
-    val borderColor = if (isSelected) colors.accent else colors.line.copy(alpha = colors.lineAlpha * 0.4f)
-    val borderWidth = if (isSelected) 2.dp else 1.dp
+    val borderColor = if (isSelected) colors.text else Color.Transparent
+    val borderWidth = if (isSelected) 3.dp else 0.dp
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -2276,21 +2293,22 @@ private fun VaultCategoryCookieTile(
                 indication = null,
                 onClick = onClick
             )
-            .padding(vertical = 10.dp, horizontal = 2.dp)
+            .padding(vertical = 14.dp, horizontal = 2.dp)
     ) {
         CookieIcon(
             icon = item.icon,
-            bgColor = pastel,
+            bgColor = onPastel,
+            iconTint = pastel,
             size = 46.dp,
             lobes = cookieLobesForName(item.pastelKey)
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = item.title,
-            fontSize = 11.sp,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
             fontFamily = LocalAppFont.current,
-            color = if (isSelected) colors.accent else colors.text,
+            color = onPastel,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
@@ -2300,9 +2318,9 @@ private fun VaultCategoryCookieTile(
             Text(
                 text = subtitle,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.Normal,
+                fontWeight = FontWeight.Medium,
                 fontFamily = LocalAppFont.current,
-                color = colors.muted,
+                color = onPastel.copy(alpha = 0.78f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
@@ -2323,16 +2341,13 @@ private fun VaultFileItemRow(
 ) {
     val colors = ExpressiveTheme.colors
     val roundness = LocalCornerRoundness.current
-    val rowShape = RoundedCornerShape((20f * (roundness * 2).coerceIn(0f, 2f)).dp)
+    val rowShape = RoundedCornerShape((28f * (roundness * 2).coerceIn(0f, 2f)).dp)
     Card(
         shape = rowShape,
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) colors.card.copy(alpha = 0.85f) else colors.card
+            containerColor = if (isSelected) colors.card else colors.container
         ),
-        border = androidx.compose.foundation.BorderStroke(
-            width = if (isSelected) 2.dp else 1.dp,
-            color = if (isSelected) colors.accent else colors.line.copy(alpha = colors.lineAlpha)
-        ),
+        border = if (isSelected) androidx.compose.foundation.BorderStroke(2.dp, colors.accent) else null,
         modifier = Modifier
             .fillMaxWidth()
             .clip(rowShape)
@@ -2342,20 +2357,20 @@ private fun VaultFileItemRow(
             )
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             ExpressiveFileThumbnail(
                 file = file,
                 isSelected = isSelected,
-                size = 46.dp
+                size = 48.dp
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = file.name,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
                     fontFamily = LocalAppFont.current,
                     color = colors.text,
                     maxLines = 1,
@@ -2405,7 +2420,7 @@ private fun VaultActionTile(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(cornerShape(24f))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -2414,14 +2429,14 @@ private fun VaultActionTile(
             icon = icon,
             bgColor = colors.card,
             iconTint = iconTint,
-            size = 38.dp,
+            size = 44.dp,
             lobes = 8
         )
         Spacer(modifier = Modifier.width(14.dp))
         Text(
             text = title,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
             fontFamily = LocalAppFont.current,
             color = titleColor
         )

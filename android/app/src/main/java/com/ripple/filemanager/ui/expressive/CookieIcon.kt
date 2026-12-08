@@ -1,6 +1,7 @@
 package com.ripple.filemanager.ui.expressive
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -76,12 +77,18 @@ fun CookieIconButton(
     val dynamicShape = RoundedCornerShape(dynamicRadius.dp)
     val activeShape = shape ?: dynamicShape
     val interactionSource = remember { MutableInteractionSource() }
+    val colors = ExpressiveTheme.colors
+    val showSurfaceBorder = bgColor == colors.container || bgColor == colors.card || bgColor == colors.insetCard
     Box(
         modifier = modifier
             .size(size)
             .pressScale(pressedScale = 0.94f, interactionSource = interactionSource)
             .clip(activeShape)
             .background(bgColor)
+            .then(
+                if (showSurfaceBorder) Modifier.border(1.dp, colors.line.copy(alpha = colors.lineAlpha), activeShape)
+                else Modifier
+            )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

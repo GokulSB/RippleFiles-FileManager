@@ -59,6 +59,8 @@ import com.ripple.filemanager.ui.expressive.CookieIconButton
 import com.ripple.filemanager.ui.expressive.CookieShape
 import com.ripple.filemanager.ui.expressive.ExpressiveTheme
 import com.ripple.filemanager.ui.expressive.ExpressiveTokens
+import com.ripple.filemanager.ui.expressive.LocalCornerRoundness
+import com.ripple.filemanager.ui.expressive.cornerScale
 import com.ripple.filemanager.ui.expressive.pressScale
 import com.ripple.filemanager.ui.theme.LocalAppFont
 import kotlinx.coroutines.launch
@@ -66,6 +68,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.ripple.filemanager.ui.expressive.cornerShape
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -237,17 +240,19 @@ fun ExpressiveZoomableImage(file: FileItem) {
             },
         contentAlignment = Alignment.Center
     ) {
-        // Soft card container behind the image
+        // Soft expressive card container behind the image
+        val cardScale = (LocalCornerRoundness.current * 2).coerceIn(0f, 2f)
+        val imageCardShape = RoundedCornerShape(
+            topStart = (44f * cornerScale(0)).dp,
+            topEnd = (44f * cornerScale(1)).dp,
+            bottomEnd = (44f * cornerScale(2)).dp,
+            bottomStart = (12f * cornerScale(3)).dp
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize(0.90f)
-                .clip(RoundedCornerShape(20.dp))
-                .background(colors.container.copy(alpha = 0.35f))
-                .border(
-                    1.dp,
-                    colors.line.copy(alpha = colors.lineAlpha),
-                    RoundedCornerShape(20.dp)
-                ),
+                .clip(imageCardShape)
+                .background(colors.container.copy(alpha = 0.55f)),
             contentAlignment = Alignment.Center
         ) {
             AsyncImage(
@@ -255,8 +260,8 @@ fun ExpressiveZoomableImage(file: FileItem) {
                 contentDescription = file.name,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(6.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .padding(8.dp)
+                    .clip(cornerShape(28f))
                     .graphicsLayer(
                         scaleX = scale,
                         scaleY = scale,
@@ -304,25 +309,27 @@ fun ExpressiveImageTopBar(
                     onBack()
                 },
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
-                bgColor = colors.card,
+                bgColor = colors.container,
                 iconTint = colors.text,
                 description = "Back",
-                size = 42.dp,
-                iconSize = 20.dp,
-                lobes = 8
+                size = 52.dp,
+                iconSize = 24.dp,
+                lobes = 8,
+                shape = RoundedCornerShape((18f * (LocalCornerRoundness.current * 2).coerceIn(0f, 2f)).dp)
             )
 
-            // Filename — centered title
+            // Filename — left-aligned title
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = Alignment.Start
             ) {
                 Text(
                     text = file.name,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 22.sp,
+                    letterSpacing = (-0.4).sp,
+                    fontWeight = FontWeight.Bold,
                     fontFamily = LocalAppFont.current,
                     color = colors.text,
                     maxLines = 1,
@@ -331,7 +338,7 @@ fun ExpressiveImageTopBar(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "${currentIndex + 1} of $totalCount",
-                    fontSize = 12.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Normal,
                     fontFamily = LocalAppFont.current,
                     color = colors.muted
@@ -343,7 +350,7 @@ fun ExpressiveImageTopBar(
                 icon = Icons.Outlined.Image,
                 bgColor = ExpressiveTokens.PastelCoral,
                 iconTint = ExpressiveTokens.OnPastel,
-                size = 42.dp,
+                size = 52.dp,
                 lobes = 8
             )
         }
@@ -357,15 +364,15 @@ fun ExpressiveImageTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .height(3.dp)
-                .clip(RoundedCornerShape(1.5.dp))
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
                 .background(colors.container)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(progress)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(1.5.dp))
+                    .clip(RoundedCornerShape(2.dp))
                     .background(colors.accent)
             )
         }
@@ -404,17 +411,12 @@ fun ExpressiveImageBottomSheet(
             .fillMaxWidth()
             .shadow(
                 elevation = 16.dp,
-                shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp),
+                shape = RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp),
                 ambientColor = Color.Transparent,
                 spotColor = colors.shadow.copy(alpha = 0.25f)
             )
-            .clip(RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp))
+            .clip(RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp))
             .background(colors.container)
-            .border(
-                1.dp,
-                colors.line.copy(alpha = colors.lineAlpha),
-                RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
-            )
             .animateContentSize(animationSpec = tween(220, easing = FastOutSlowInEasing))
             .navigationBarsPadding()
             .padding(top = 10.dp, bottom = if (isExpanded) 16.dp else 12.dp),
@@ -449,7 +451,7 @@ fun ExpressiveImageBottomSheet(
                 icon = Icons.Outlined.Image,
                 bgColor = ExpressiveTokens.PastelCoral,
                 iconTint = ExpressiveTokens.OnPastel,
-                size = 46.dp,
+                size = 60.dp,
                 lobes = 8
             )
 
@@ -468,8 +470,9 @@ fun ExpressiveImageBottomSheet(
             ) {
                 Text(
                     text = file.name,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 20.sp,
+                    letterSpacing = (-0.3).sp,
+                    fontWeight = FontWeight.Bold,
                     fontFamily = LocalAppFont.current,
                     color = colors.text,
                     maxLines = 1,
@@ -479,7 +482,7 @@ fun ExpressiveImageBottomSheet(
                 val dim = exifData.dimensions ?: "—"
                 Text(
                     text = "$sizeFormatted · $dim",
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Normal,
                     fontFamily = LocalAppFont.current,
                     color = colors.muted,
@@ -498,10 +501,11 @@ fun ExpressiveImageBottomSheet(
                 bgColor = colors.card,
                 iconTint = colors.text,
                 description = if (isExpanded) "Collapse" else "Expand",
-                size = 36.dp,
-                iconSize = 20.dp,
+                size = 48.dp,
+                iconSize = 24.dp,
                 modifier = Modifier.rotate(chevronRotation),
-                lobes = 8
+                lobes = 8,
+                shape = RoundedCornerShape(16.dp)
             )
         }
 
@@ -618,7 +622,7 @@ fun ExpressiveImageBottomSheet(
                         .padding(horizontal = 20.dp)
                         .height(44.dp)
                         .pressScale(pressedScale = 0.96f, interactionSource = interactionSource)
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(cornerShape(22f))
                         .background(colors.accent)
                         .clickable(
                             interactionSource = interactionSource,
@@ -681,7 +685,7 @@ private fun ImageActionCard(
     val haptics = LocalHaptics.current
 
     val containerBg = when {
-        isDestructive -> colors.accent.copy(alpha = 0.12f)
+        isDestructive -> colors.accent.copy(alpha = 0.16f)
         isHighlight -> colors.accent
         else -> colors.card
     }
@@ -690,21 +694,16 @@ private fun ImageActionCard(
         isHighlight -> colors.ink
         else -> colors.text
     }
-    val borderColor = when {
-        isDestructive -> colors.accent.copy(alpha = 0.35f)
-        isHighlight -> colors.accent
-        else -> colors.line.copy(alpha = colors.lineAlpha * 2f)
-    }
+    val actionShape = RoundedCornerShape((24f * (LocalCornerRoundness.current * 2).coerceIn(0f, 2f)).dp)
 
     val interactionSource = remember { MutableInteractionSource() }
 
     Column(
         modifier = Modifier
-            .width(68.dp)
+            .width(84.dp)
             .pressScale(pressedScale = 0.94f, interactionSource = interactionSource)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(actionShape)
             .background(containerBg)
-            .border(1.dp, borderColor, RoundedCornerShape(16.dp))
             .clickable(
                 interactionSource = interactionSource,
                 indication = null
@@ -712,7 +711,7 @@ private fun ImageActionCard(
                 haptics.tap()
                 onClick()
             }
-            .padding(vertical = 10.dp, horizontal = 4.dp),
+            .padding(vertical = 14.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -720,13 +719,13 @@ private fun ImageActionCard(
             imageVector = icon,
             contentDescription = label,
             tint = contentColor,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(24.dp)
         )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = label,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Bold,
             fontFamily = LocalAppFont.current,
             color = contentColor,
             maxLines = 1,
@@ -752,7 +751,7 @@ fun ExpressiveImageDetailsCard(file: FileItem, exifData: ExifData) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(cornerShape(20f))
             .background(colors.card)
             .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), RoundedCornerShape(20.dp))
             .padding(16.dp),

@@ -1,9 +1,12 @@
 package com.ripple.filemanager.ui.expressive
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -18,6 +21,8 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,8 +62,14 @@ fun ExpressiveSelectionBar(
 ) {
     val colors = ExpressiveTheme.colors
     val haptics = com.ripple.filemanager.haptics.LocalHaptics.current
-    val pillShape = dynamicRoundShape(22f, 34f)
-    val badgeShape = dynamicRoundShape(10f, 14f)
+    val shapeScale = (LocalCornerRoundness.current * 2).coerceIn(0f, 2f)
+    val pillShape = cornerShape(36f)
+    val badgeShape = RoundedCornerShape(
+        topStart = (22f * cornerScale(0)).dp,
+        topEnd = (22f * cornerScale(1)).dp,
+        bottomEnd = (22f * cornerScale(2)).dp,
+        bottomStart = (12f * cornerScale(3)).dp
+    )
 
     Box(
         modifier = modifier
@@ -77,28 +88,45 @@ fun ExpressiveSelectionBar(
                 )
                 .clip(pillShape)
                 .background(colors.container)
-                .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), pillShape)
-                .padding(horizontal = 8.dp, vertical = 7.dp),
+                .heightIn(min = 72.dp)
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Selected item count badge
+            val reduced = ExpressiveMotion.isReducedMotion()
             Box(
                 modifier = Modifier
-                    .defaultMinSize(minWidth = 28.dp, minHeight = 28.dp)
+                    .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
                     .clip(badgeShape)
                     .background(colors.accent)
+                    .animateContentSize(animationSpec = if (reduced) snap() else ExpressiveMotion.IntSizeSpringSpec)
                     .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = selectedCount.toString(),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = LocalAppFont.current,
-                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
-                    color = colors.ink,
-                    maxLines = 1
-                )
+                AnimatedContent(
+                    targetState = selectedCount,
+                    transitionSpec = {
+                        if (reduced) {
+                            fadeIn(snap()) togetherWith fadeOut(snap())
+                        } else {
+                            val up = targetState > initialState
+                            (slideInVertically(ExpressiveMotion.IntOffsetSpringSpec) { if (up) it / 2 else -it / 2 } + fadeIn(ExpressiveMotion.FastTween))
+                                .togetherWith(slideOutVertically(ExpressiveMotion.IntOffsetExitTween) { if (up) -it / 2 else it / 2 } + fadeOut(ExpressiveMotion.FadeTween))
+                                .using(SizeTransform(clip = false))
+                        }
+                    },
+                    label = "selection_count"
+                ) { count ->
+                    Text(
+                        text = count.toString(),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = LocalAppFont.current,
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                        color = colors.ink,
+                        maxLines = 1
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.width(6.dp))
@@ -219,6 +247,7 @@ fun ExpressiveSelectionBar(
             SelectionPillIconButton(
                 icon = Icons.Default.Close,
                 contentDescription = "Clear selection",
+                isClose = true,
                 onClick = { haptics.tap(); onClearSelection() }
             )
         }
@@ -242,35 +271,53 @@ private fun SelectionPillIconButton(
     contentDescription: String,
     isDestructive: Boolean = false,
     isHighlight: Boolean = false,
+    isClose: Boolean = false,
     onClick: () -> Unit
 ) {
     val colors = ExpressiveTheme.colors
-    val btnShape = dynamicRoundShape(12f, 20f)
+    val reduced = ExpressiveMotion.isReducedMotion()
+    val btnShape = roundShape()
+    val interactionSource = remember { MutableInteractionSource() }
 
-    val containerBg = when {
-        isDestructive -> colors.accent.copy(alpha = 0.14f)
-        isHighlight -> colors.accent
-        else -> colors.card
-    }
-    val iconTint = when {
-        isDestructive -> colors.accent
-        isHighlight -> colors.ink
-        else -> colors.text
-    }
+    val containerBg by animateColorAsState(
+        targetValue = when {
+            isClose -> colors.text
+            isDestructive -> colors.accent.copy(alpha = 0.18f)
+            isHighlight -> colors.accent
+            else -> colors.card
+        },
+        animationSpec = if (reduced) snap() else ExpressiveMotion.EffectsColorSpec,
+        label = "sel_btn_bg"
+    )
+    val iconTint by animateColorAsState(
+        targetValue = when {
+            isClose -> colors.bg
+            isDestructive -> colors.accent
+            isHighlight -> colors.ink
+            else -> colors.text
+        },
+        animationSpec = if (reduced) snap() else ExpressiveMotion.EffectsColorSpec,
+        label = "sel_btn_tint"
+    )
 
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(44.dp)
+            .pressScale(pressedScale = 0.90f, interactionSource = interactionSource)
             .clip(btnShape)
             .background(containerBg)
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = iconTint,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(22.dp)
         )
     }
 }

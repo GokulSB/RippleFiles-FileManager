@@ -80,7 +80,7 @@ fun ArchiveCreateBottomSheet(
         sheetState = sheetState,
         dragHandle = null,
         containerColor = colors.container,
-        shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+        shape = RoundedCornerShape(topStart = (44f * cornerScale(0)).dp, topEnd = (44f * cornerScale(1)).dp)
     ) {
         Column(
             modifier = Modifier
@@ -652,7 +652,7 @@ fun ArchiveCreateBottomSheet(
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp),
-                    shape = RoundedCornerShape(25.dp),
+                    shape = cornerShape(25f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.card,
                         contentColor = colors.text
@@ -697,7 +697,7 @@ fun ArchiveCreateBottomSheet(
                     modifier = Modifier
                         .weight(1.3f)
                         .height(50.dp),
-                    shape = RoundedCornerShape(25.dp),
+                    shape = cornerShape(25f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.accent,
                         contentColor = colors.ink,
@@ -735,7 +735,7 @@ fun ArchiveProgressDialog(
         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = cornerShape(28f),
             color = colors.container,
             border = borderStroke(colors),
             modifier = Modifier
@@ -836,7 +836,7 @@ fun ArchiveProgressDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(46.dp),
-                    shape = RoundedCornerShape(23.dp),
+                    shape = cornerShape(23f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.card,
                         contentColor = colors.text
@@ -873,7 +873,7 @@ fun ArchiveCompletedDialog(
         properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = cornerShape(28f),
             color = colors.container,
             border = borderStroke(colors),
             modifier = Modifier
@@ -964,7 +964,7 @@ fun ArchiveCompletedDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = cornerShape(24f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.accent,
                         contentColor = colors.ink
@@ -995,7 +995,7 @@ fun ArchiveCompletedDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = cornerShape(24f),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colors.card,
                         contentColor = colors.text

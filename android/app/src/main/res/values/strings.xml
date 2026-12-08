@@ -391,6 +391,8 @@
     <string name="settings_trash_desc">File retention &amp; auto-delete</string>
     <string name="settings_hidden_files">Show hidden files</string>
     <string name="settings_hidden_files_desc">Display system &amp; hidden items</string>
+    <string name="settings_hide_recent_files">Hide recent files on Home</string>
+    <string name="settings_hide_recent_files_desc">Keep recently opened or modified files hidden from the Home screen</string>
     <string name="settings_nearby_share">Nearby Share</string>
     <string name="settings_nearby_desc">Device name &amp; transfer settings</string>
     <string name="settings_about">About</string>
@@ -399,6 +401,8 @@
     <string name="theme_system">Follow system</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="theme_pure_white">Pure White</string>
+    <string name="theme_pure_black">Pure Black</string>
     <string name="done_action">Done</string>
     <string name="new_folder">New folder</string>
     <string name="new_file">New file</string>

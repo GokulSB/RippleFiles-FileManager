@@ -76,10 +76,14 @@ fun ThemeSettingsContent(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(stringResource(R.string.theme_mode_label), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Black)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ModeButton("System", Icons.Default.Computer, currentMode == ThemeMode.SYSTEM, cornerRoundness) { onModeChange(ThemeMode.SYSTEM) }
-                    ModeButton("Light", Icons.Default.LightMode, currentMode == ThemeMode.LIGHT, cornerRoundness) { onModeChange(ThemeMode.LIGHT) }
-                    ModeButton("Dark", Icons.Default.DarkMode, currentMode == ThemeMode.DARK, cornerRoundness) { onModeChange(ThemeMode.DARK) }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ModeButton(stringResource(R.string.theme_system), Icons.Default.Computer, currentMode == ThemeMode.SYSTEM, cornerRoundness, Modifier.weight(1f)) { onModeChange(ThemeMode.SYSTEM) }
+                    ModeButton(stringResource(R.string.theme_light), Icons.Default.LightMode, currentMode == ThemeMode.LIGHT, cornerRoundness, Modifier.weight(1f)) { onModeChange(ThemeMode.LIGHT) }
+                    ModeButton(stringResource(R.string.theme_dark), Icons.Default.DarkMode, currentMode == ThemeMode.DARK, cornerRoundness, Modifier.weight(1f)) { onModeChange(ThemeMode.DARK) }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ModeButton(stringResource(R.string.theme_pure_white), Icons.Default.LightMode, currentMode == ThemeMode.PURE_WHITE, cornerRoundness, Modifier.weight(1f)) { onModeChange(ThemeMode.PURE_WHITE) }
+                    ModeButton(stringResource(R.string.theme_pure_black), Icons.Default.DarkMode, currentMode == ThemeMode.PURE_BLACK, cornerRoundness, Modifier.weight(1f)) { onModeChange(ThemeMode.PURE_BLACK) }
                 }
             }
 
@@ -357,13 +361,20 @@ fun SecuritySettingsContent(
 }
 
 @Composable
-fun ModeButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, isActive: Boolean, cornerRoundness: Float, onClick: () -> Unit) {
+fun ModeButton(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    isActive: Boolean,
+    cornerRoundness: Float,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
     val bgColor = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
     val contentColor = if (isActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
     val shape = if (isActive) com.ripple.filemanager.ui.getDynamicCornerShape(21f, cornerRoundness) else com.ripple.filemanager.ui.getDynamicCornerShape(18f, cornerRoundness)
 
     Surface(
-        modifier = Modifier.height(42.dp),
+        modifier = modifier.height(42.dp),
         color = bgColor,
         contentColor = contentColor,
         shape = shape,
@@ -371,12 +382,12 @@ fun ModeButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVec
         onClick = onClick
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(17.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold)
+            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
     }
 }

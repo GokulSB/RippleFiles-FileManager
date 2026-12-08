@@ -27,11 +27,11 @@ object ExpressiveTokens {
 
     // ── AMOLED palette (pure black surface variant layered on dark mode) ──
     val AmoledBg = Color(0xFF000000)
-    val AmoledContainer = Color(0xFF110B09)
-    val AmoledCard = Color(0xFF1A1210)
-    val AmoledInsetCard = Color(0xFF0A0605)
+    val AmoledContainer = Color(0xFF17110F)
+    val AmoledCard = Color(0xFF231917)
+    val AmoledInsetCard = Color(0xFF2E211E)
     val AmoledLine = Color(0xFFFFE4DC)
-    val AmoledLineAlpha = 0.10f
+    val AmoledLineAlpha = 0.18f
     val AmoledShadow = Color(0x99000000) // rgba(0,0,0,.6)
     val AmoledGlow = Color(0xFF7A4A3F).copy(alpha = 0.50f)
 
@@ -92,7 +92,9 @@ data class ExpressiveColorScheme(
     val lineAlpha: Float,
     val shadow: Color = Color(0x47000000),
     val glow: Color = Color(0xFF7A4A3F),
-    val isAmoled: Boolean = false
+    val isAmoled: Boolean = false,
+    val isPureBlack: Boolean = false,
+    val isPureWhite: Boolean = false
 ) {
     val card2: Color get() = insetCard
 }
@@ -145,6 +147,41 @@ val LightExpressiveColorScheme = ExpressiveColorScheme(
     lineAlpha = ExpressiveTokens.LightLineAlpha,
     shadow = ExpressiveTokens.LightShadow,
     glow = ExpressiveTokens.LightGlow
+)
+
+val PureBlackExpressiveColorScheme = ExpressiveColorScheme(
+    bg = Color(0xFF000000),
+    container = Color(0xFF141414),
+    card = Color(0xFF202020),
+    insetCard = Color(0xFF2C2C2C),
+    accent = Color(0xFFFFFFFF),
+    ink = Color(0xFF000000),
+    sand = Color(0xFFE5E5E5),
+    text = Color(0xFFFFFFFF),
+    muted = Color(0xFFB3B3B3),
+    line = Color(0xFFFFFFFF),
+    lineAlpha = 0.22f,
+    shadow = Color(0xCC000000),
+    glow = Color.Transparent,
+    isAmoled = true,
+    isPureBlack = true
+)
+
+val PureWhiteExpressiveColorScheme = ExpressiveColorScheme(
+    bg = Color(0xFFFFFFFF),
+    container = Color(0xFFF3F3F3),
+    card = Color(0xFFE9E9E9),
+    insetCard = Color(0xFFDDDDDD),
+    accent = Color(0xFF000000),
+    ink = Color(0xFFFFFFFF),
+    sand = Color(0xFF222222),
+    text = Color(0xFF000000),
+    muted = Color(0xFF5A5A5A),
+    line = Color(0xFF000000),
+    lineAlpha = 0.14f,
+    shadow = Color(0x1F000000),
+    glow = Color.Transparent,
+    isPureWhite = true
 )
 
 val LocalExpressiveColors = staticCompositionLocalOf { DarkExpressiveColorScheme }
