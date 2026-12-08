@@ -23,7 +23,14 @@ This project requires Android SDK 35 (or 36, depending on your setup) and JDK 17
 [![Get it on Google Play](https://img.shields.io/badge/Get%20it%20on-Google%20Play-green?logo=google-play)](https://play.google.com/store/apps/details?id=com.ripple.filemanager)
 
 ## Screenshots
-<img width="1800" height="1619" alt="Image" src="https://github.com/user-attachments/assets/2d08549d-ed37-42c6-923e-0954af458416" />
+<p align="center">
+  <img width="32%" alt="Screenshot_20261208-180117" src="https://github.com/user-attachments/assets/c28f2a0e-60fd-4c3b-b9ed-e071f6949e0f" />
+  <img width="32%" alt="Screenshot_20261208-180121" src="https://github.com/user-attachments/assets/a53f4821-ea69-4e25-8f65-bdc5484c8846" />
+  <img width="32%" alt="Screenshot_20261208-180127" src="https://github.com/user-attachments/assets/0463831f-749f-4520-b5ff-ec81e0a94da7" />
+  <img width="32%" alt="Screenshot_20261208-180131" src="https://github.com/user-attachments/assets/a7ae61a9-3bad-4c5c-b59e-47393a4f8370" />
+  <img width="32%" alt="Screenshot_20261208-180134" src="https://github.com/user-attachments/assets/8bc08e79-7d13-4f28-bef5-ea04df178918" />
+  <img width="32%" alt="Screenshot_20261208-180138" src="https://github.com/user-attachments/assets/cadb0f28-0709-46c3-b4de-593a7600c8be" />
+</p>
 
 ```bash
 cd android
