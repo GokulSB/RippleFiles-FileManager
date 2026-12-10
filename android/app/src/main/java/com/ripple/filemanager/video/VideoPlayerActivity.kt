@@ -792,8 +792,14 @@ class VideoPlayerActivity : ComponentActivity() {
             LibVlcPlayerEngine(context, subtitleManager.getSubtitleStyle()).also { engine = it }
         }
 
-        LaunchedEffect(Unit) {
-            loadCurrentVideo()
+        var isVideoViewAttached by remember { mutableStateOf(false) }
+        var hasLoadedInitialVideo by remember { mutableStateOf(false) }
+
+        LaunchedEffect(isVideoViewAttached) {
+            if (isVideoViewAttached && !hasLoadedInitialVideo) {
+                hasLoadedInitialVideo = true
+                loadCurrentVideo()
+            }
         }
 
         // State flows from engine
@@ -910,12 +916,13 @@ class VideoPlayerActivity : ComponentActivity() {
             val refreshSurfaceRunnable = remember(playerEngine) {
                 Runnable { playerEngine.refreshVideoSurface() }
             }
-            // VLC Video View container (hardware SurfaceView for smooth 60fps & PiP)
+            // VLC Video View container (TextureView renders inside Compose hierarchy with zoom/pan & no black overlay occlusion)
             AndroidView(
                 factory = { ctx ->
                     VLCVideoLayout(ctx).apply {
                         videoLayoutRef = this
-                        playerEngine.attachVideoLayout(this, useTextureView = false)
+                        playerEngine.attachVideoLayout(this, useTextureView = true)
+                        post { isVideoViewAttached = true }
                         addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
                             if ((r - l) != (or - ol) || (b - t) != (ob - ot)) {
                                 removeCallbacks(refreshSurfaceRunnable)
@@ -926,7 +933,10 @@ class VideoPlayerActivity : ComponentActivity() {
                 },
                 update = { layout ->
                     videoLayoutRef = layout
-                    playerEngine.attachVideoLayout(layout, useTextureView = false)
+                    playerEngine.attachVideoLayout(layout, useTextureView = true)
+                    if (!isVideoViewAttached) {
+                        isVideoViewAttached = true
+                    }
                     val activeScale = if (isInPipMode) 1f else zoomScale
                     val activePan = if (isInPipMode) Offset.Zero else panOffset
                     layout.scaleX = activeScale

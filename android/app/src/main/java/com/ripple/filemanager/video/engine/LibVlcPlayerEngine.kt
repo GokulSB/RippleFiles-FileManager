@@ -41,7 +41,7 @@ class LibVlcPlayerEngine(
     private var currentMedia: Media? = null
     private var pfd: ParcelFileDescriptor? = null
     private var attachedLayout: VLCVideoLayout? = null
-    private var attachedUseTextureView: Boolean = false
+    private var attachedUseTextureView: Boolean = true
     private var areViewsAttached = false
     private var pendingSeekPositionMs: Long = 0L
     private var lastSeekTimestampMs: Long = 0L
@@ -105,11 +105,10 @@ class LibVlcPlayerEngine(
     ): ArrayList<String> {
         val options = ArrayList<String>()
         options.add("--audio-time-stretch")
-        options.add("--file-caching=350")
-        options.add("--live-caching=350")
-        options.add("--network-caching=1200")
+        options.add("--file-caching=800")
+        options.add("--live-caching=500")
+        options.add("--network-caching=1500")
         options.add("--drop-late-frames")
-        options.add("--mediacodec-dr")
         options.add("--no-stats")
 
         when (hw) {
@@ -241,7 +240,7 @@ class LibVlcPlayerEngine(
                     pendingSeekPositionMs = 0L
                     if (kotlin.math.abs(currTime - target) > 2500L) {
                         try {
-                            mediaPlayer?.setTime(target, true)
+                            mediaPlayer?.time = target
                             currTime = target
                         } catch (_: Exception) {}
                     }
@@ -607,10 +606,11 @@ class LibVlcPlayerEngine(
                     mp.play()
                 }
             } else {
-                val result = mp.setTime(clamped, true)
+                // Standard precision seek prevents MediaCodec hardware buffer corruption / black screens
+                val result = mp.setTime(clamped, false)
                 if (result < 0L && maxDur > 0L) {
                     val frac = (clamped.toFloat() / maxDur.toFloat()).coerceIn(0f, 1f)
-                    mp.setPosition(frac, true)
+                    mp.setPosition(frac, false)
                 }
             }
         } catch (e: Exception) {
