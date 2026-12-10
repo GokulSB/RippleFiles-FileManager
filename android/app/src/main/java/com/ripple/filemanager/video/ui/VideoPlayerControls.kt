@@ -440,7 +440,8 @@ fun VideoPlayerControlsOverlay(
                                 isSeeking = true
                                 onSeekingChange(true)
                             }
-                            scrubPositionMs = (frac * durationMs.coerceAtLeast(0L)).toLong()
+                            val safeDur = durationMs.coerceAtLeast(0L)
+                            scrubPositionMs = (frac.toDouble() * safeDur.toDouble()).toLong().coerceIn(0L, safeDur)
                         },
                         onValueChangeFinished = {
                             val target = scrubPositionMs

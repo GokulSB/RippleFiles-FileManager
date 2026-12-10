@@ -7,8 +7,10 @@ import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,6 +48,10 @@ class LibVlcPlayerEngine(
     private var pendingSeekPositionMs: Long = 0L
     private var lastSeekTimestampMs: Long = 0L
     private var lastSeekTargetMs: Long = 0L
+    private var hasPostSeekTimeProgress: Boolean = false
+    private var seekWatchdogJob: Job? = null
+    private var pendingRestoreAudioTrackId: Int? = null
+    private var pendingRestoreSubtitleTrackId: Int? = null
 
     private var currentSource: VideoSource? = null
     private var currentOptions: VideoPlayerOptions = VideoPlayerOptions()
@@ -105,9 +111,10 @@ class LibVlcPlayerEngine(
     ): ArrayList<String> {
         val options = ArrayList<String>()
         options.add("--audio-time-stretch")
-        options.add("--file-caching=800")
+        options.add("--file-caching=1000")
         options.add("--live-caching=500")
         options.add("--network-caching=1500")
+        options.add("--avcodec-fast")
         options.add("--drop-late-frames")
         options.add("--no-stats")
 
@@ -240,13 +247,23 @@ class LibVlcPlayerEngine(
                     pendingSeekPositionMs = 0L
                     if (kotlin.math.abs(currTime - target) > 2500L) {
                         try {
-                            mediaPlayer?.time = target
+                            mediaPlayer?.setTime(target, true)
                             currTime = target
                         } catch (_: Exception) {}
                     }
                 }
                 if (currTime >= 0L) _currentPosition.value = currTime
                 updateTracks()
+                pendingRestoreAudioTrackId?.let { tid ->
+                    pendingRestoreAudioTrackId = null
+                    if (tid >= 0) {
+                        try { mediaPlayer?.setAudioTrack(tid) } catch (_: Exception) {}
+                    }
+                }
+                pendingRestoreSubtitleTrackId?.let { sid ->
+                    pendingRestoreSubtitleTrackId = null
+                    try { mediaPlayer?.setSpuTrack(sid) } catch (_: Exception) {}
+                }
             }
             MediaPlayer.Event.Paused -> {
                 _playbackState.value = PlaybackState.Paused
@@ -276,8 +293,11 @@ class LibVlcPlayerEngine(
                 }
                 if (eventTime >= 0L) {
                     val sinceSeek = SystemClock.elapsedRealtime() - lastSeekTimestampMs
-                    val isStalePreSeekEvent = sinceSeek < 450L && kotlin.math.abs(eventTime - lastSeekTargetMs) > 1500L
+                    val isStalePreSeekEvent = sinceSeek < 800L && kotlin.math.abs(eventTime - lastSeekTargetMs) > 2500L
                     if (!isStalePreSeekEvent) {
+                        if (lastSeekTimestampMs > 0L && sinceSeek >= 150L) {
+                            hasPostSeekTimeProgress = true
+                        }
                         _currentPosition.value = eventTime
                     }
                 }
@@ -419,6 +439,8 @@ class LibVlcPlayerEngine(
     }
 
     override fun open(source: VideoSource, options: VideoPlayerOptions) {
+        seekWatchdogJob?.cancel()
+        seekWatchdogJob = null
         currentSource = source
         currentOptions = options
         externalSubtitles.clear()
@@ -477,6 +499,14 @@ class LibVlcPlayerEngine(
                 HwAccelerationMode.OFF -> media.setHWDecoderEnabled(false, false)
             }
 
+            if (options.startPositionMs > 0L) {
+                val startSec = options.startPositionMs / 1000.0
+                media.addOption(String.format(java.util.Locale.US, ":start-time=%.3f", startSec))
+                pendingSeekPositionMs = options.startPositionMs
+            } else {
+                pendingSeekPositionMs = 0L
+            }
+
             currentMedia = media
 
             val mp = mediaPlayer ?: run {
@@ -510,14 +540,6 @@ class LibVlcPlayerEngine(
                 }
             } else {
                 applyScaleType(_aspectRatio.value)
-            }
-
-            if (options.startPositionMs > 0L) {
-                val startSec = options.startPositionMs / 1000.0
-                media.addOption(String.format(java.util.Locale.US, ":start-time=%.3f", startSec))
-                pendingSeekPositionMs = options.startPositionMs
-            } else {
-                pendingSeekPositionMs = 0L
             }
 
             _playbackState.value = PlaybackState.Playing
@@ -554,6 +576,8 @@ class LibVlcPlayerEngine(
     }
 
     override fun pause() {
+        seekWatchdogJob?.cancel()
+        seekWatchdogJob = null
         val mp = mediaPlayer ?: return
         if (mp.isReleased) return
         try {
@@ -565,6 +589,8 @@ class LibVlcPlayerEngine(
     }
 
     override fun stop() {
+        seekWatchdogJob?.cancel()
+        seekWatchdogJob = null
         val mp = mediaPlayer ?: return
         if (mp.isReleased) return
         _playbackState.value = PlaybackState.Idle
@@ -580,6 +606,8 @@ class LibVlcPlayerEngine(
     override fun seekTo(positionMs: Long) {
         val mp = mediaPlayer ?: return
         if (mp.isReleased) return
+        seekWatchdogJob?.cancel()
+        seekWatchdogJob = null
         try {
             val liveLength = try { mp.length } catch (_: Exception) { 0L }
             if (liveLength > 0L && _duration.value <= 0L) {
@@ -587,9 +615,11 @@ class LibVlcPlayerEngine(
             }
             val maxDur = maxOf(_duration.value, liveLength).coerceAtLeast(0L)
             val clamped = if (maxDur > 0L) positionMs.coerceIn(0L, maxDur) else positionMs.coerceAtLeast(0L)
+            val wasPlaying = isPlaying
             _currentPosition.value = clamped
             lastSeekTimestampMs = SystemClock.elapsedRealtime()
             lastSeekTargetMs = clamped
+            hasPostSeekTimeProgress = false
 
             val isEnded = _playbackState.value is PlaybackState.Ended ||
                     try { mp.playerState == MediaPlayer.Event.EndReached } catch (_: Exception) { false }
@@ -606,11 +636,49 @@ class LibVlcPlayerEngine(
                     mp.play()
                 }
             } else {
-                // Standard precision seek prevents MediaCodec hardware buffer corruption / black screens
-                val result = mp.setTime(clamped, false)
-                if (result < 0L && maxDur > 0L) {
-                    val frac = (clamped.toFloat() / maxDur.toFloat()).coerceIn(0f, 1f)
-                    mp.setPosition(frac, false)
+                // Fast keyframe seek avoids stalling on long movies (MKV/MP4 with wide GOPs)
+                val result = mp.setTime(clamped, true)
+                val frac = if (maxDur > 0L) (clamped.toFloat() / maxDur.toFloat()).coerceIn(0f, 1f) else -1f
+                if (result < 0L && frac >= 0f) {
+                    mp.setPosition(frac, true)
+                }
+                if (wasPlaying) {
+                    try {
+                        if (!mp.isPlaying) mp.play()
+                    } catch (_: Exception) {}
+                    _playbackState.value = PlaybackState.Playing
+                    seekWatchdogJob = scope.launch {
+                        delay(950L)
+                        if (!hasPostSeekTimeProgress && isPlaying) {
+                            if (frac >= 0f) {
+                                try {
+                                    mp.setPosition(frac, true)
+                                    if (!mp.isPlaying) mp.play()
+                                } catch (_: Exception) {}
+                            }
+                            delay(1200L)
+                            if (!hasPostSeekTimeProgress && isPlaying) {
+                                val src = currentSource
+                                if (src != null) {
+                                    Log.w(TAG, "Seek stalled at $clamped ms; recovering by reopening media at target")
+                                    pendingRestoreAudioTrackId = _selectedAudioTrackId.value.takeIf { it >= 0 }
+                                    pendingRestoreSubtitleTrackId = _selectedSubtitleTrackId.value
+                                    val preservedSpeed = _speed.value
+                                    val preservedAudioDelay = getAudioDelay()
+                                    val preservedSubDelay = getSubtitleDelay()
+                                    open(
+                                        src,
+                                        currentOptions.copy(
+                                            startPositionMs = clamped,
+                                            speed = preservedSpeed,
+                                            audioDelayMs = preservedAudioDelay,
+                                            subtitleDelayMs = preservedSubDelay
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -820,6 +888,8 @@ class LibVlcPlayerEngine(
     }
 
     override fun release() {
+        seekWatchdogJob?.cancel()
+        seekWatchdogJob = null
         scope.cancel()
         val layout = attachedLayout
         val mp = mediaPlayer
