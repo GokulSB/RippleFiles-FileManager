@@ -20,6 +20,7 @@ sealed class AppAction {
     data class SetTrashScreenVisible(val visible: Boolean) : AppAction()
     data class SetCleanerScreenVisible(val visible: Boolean) : AppAction()
     data class SetShowSettingsScreen(val show: Boolean) : AppAction()
+    data class SetShowThemingStudio(val show: Boolean) : AppAction()
     data class SetShowVaultScreen(val show: Boolean) : AppAction()
     data class SetVaultAlwaysShown(val alwaysShown: Boolean) : AppAction()
     data class SetVaultTemporarilyUnhidden(val unhidden: Boolean) : AppAction()
@@ -176,6 +177,11 @@ sealed class AppAction {
     data class SetGridCardScale(val scale: Float) : AppAction()
     data class SetFolderContainerStyle(val style: com.ripple.filemanager.FolderContainerStyle) : AppAction()
     data class SetSearchBarStyle(val style: com.ripple.filemanager.SearchBarStyle) : AppAction()
+    data class SetCategoryCardStyle(val style: com.ripple.filemanager.CategoryCardStyle) : AppAction()
+    data class SetStorageCardStyle(val style: com.ripple.filemanager.StorageCardStyle) : AppAction()
+    data class SetStorageCardMetric(val metric: com.ripple.filemanager.StorageCardMetric) : AppAction()
+    data class SetHomeCategoryLayout(val layout: List<com.ripple.filemanager.HomeCategoryLayoutItem>) : AppAction()
+    object ResetHomeCategoryLayout : AppAction()
     data class SetSearchAllStorage(val allStorage: Boolean) : AppAction()
     data class SetListMode(val isList: Boolean) : AppAction()
     data class SetCustomAppName(val name: String) : AppAction()
@@ -250,6 +256,11 @@ sealed class AppAction {
     data class SaveIncomingShare(val destinationPath: String) : AppAction()
     object DismissIncomingShare : AppAction()
     data class UpdateIncomingShareDestination(val destinationPath: String) : AppAction()
+
+    // First-run Onboarding & Global Animations
+    object CompleteOnboarding : AppAction()
+    object ReopenOnboarding : AppAction()
+    data class SetAnimationsEnabled(val enabled: Boolean) : AppAction()
 }
 
 enum class SmbError { AUTH_FAILED, HOST_UNREACHABLE, TIMEOUT, SHARE_NOT_FOUND, UNKNOWN }

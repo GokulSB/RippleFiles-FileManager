@@ -61,6 +61,9 @@ import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.videoFrameMillis
+import com.ripple.filemanager.CategoryCardStyle
+import com.ripple.filemanager.StorageCardMetric
+import com.ripple.filemanager.StorageCardStyle
 import com.ripple.filemanager.FolderContainerStyle
 import com.ripple.filemanager.SearchBarStyle
 import java.io.File
@@ -96,7 +99,7 @@ fun SectionTitle(
         fontFamily = LocalAppFont.current,
         letterSpacing = (-0.5).sp,
         color = color,
-        modifier = modifier
+        modifier = modifier.expressiveTitleMotion("section_$title")
     )
 }
 
@@ -201,6 +204,9 @@ fun roundShape(): androidx.compose.ui.graphics.Shape {
 val LocalGridCardScale = compositionLocalOf { 1.0f }
 val LocalFolderContainerStyle = compositionLocalOf { FolderContainerStyle.TONAL_SURFACE }
 val LocalSearchBarStyle = compositionLocalOf { SearchBarStyle.CLASSIC }
+val LocalCategoryCardStyle = compositionLocalOf { CategoryCardStyle.CLASSIC }
+val LocalStorageCardStyle = compositionLocalOf { StorageCardStyle.CLASSIC }
+val LocalStorageCardMetric = compositionLocalOf { StorageCardMetric.FREE }
 val LocalSearchAllStorage = compositionLocalOf { false }
 val LocalOnToggleSearchScope = compositionLocalOf<((Boolean) -> Unit)?> { null }
 val LocalOnAiCommand = compositionLocalOf<((String) -> Unit)?> { null }
@@ -464,7 +470,9 @@ fun ExpressiveSearchBar(
                 imageVector = Icons.Outlined.Mic,
                 contentDescription = "Voice AI search",
                 tint = tint,
-                modifier = Modifier.size(iconSize)
+                modifier = Modifier
+                    .size(iconSize)
+                    .expressiveIconMotion("search_mic_${style.name}")
             )
         }
     }
@@ -485,7 +493,9 @@ fun ExpressiveSearchBar(
                     imageVector = Icons.Outlined.Search,
                     contentDescription = null,
                     tint = colors.muted,
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier
+                        .size(21.dp)
+                        .expressiveIconMotion("search_glass_${style.name}")
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 SearchFieldAndClear()
@@ -512,7 +522,9 @@ fun ExpressiveSearchBar(
                             imageVector = Icons.Default.AutoAwesome,
                             contentDescription = "AI Search",
                             tint = colors.ink,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier
+                                .size(22.dp)
+                                .expressiveIconMotion("search_ai_${style.name}")
                         )
                     }
                 }
@@ -539,7 +551,9 @@ fun ExpressiveSearchBar(
                         imageVector = Icons.Outlined.Search,
                         contentDescription = null,
                         tint = colors.muted,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier
+                            .size(20.dp)
+                            .expressiveIconMotion("search_glass_${style.name}")
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     SearchFieldAndClear()
@@ -565,7 +579,9 @@ fun ExpressiveSearchBar(
                             imageVector = Icons.Default.AutoAwesome,
                             contentDescription = "AI Smart Search",
                             tint = colors.ink,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier
+                                .size(22.dp)
+                                .expressiveIconMotion("search_ai_${style.name}")
                         )
                     }
                 }
@@ -589,7 +605,9 @@ fun ExpressiveSearchBar(
                     imageVector = Icons.Outlined.Search,
                     contentDescription = null,
                     tint = colors.muted,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier
+                        .size(20.dp)
+                        .expressiveIconMotion("search_glass_${style.name}")
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 SearchFieldAndClear(fontSize = 14.sp)
@@ -656,7 +674,9 @@ fun ExpressiveSearchBar(
                             imageVector = Icons.Default.AutoAwesome,
                             contentDescription = "AI Search",
                             tint = colors.ink,
-                            modifier = Modifier.size(19.dp)
+                            modifier = Modifier
+                                .size(19.dp)
+                                .expressiveIconMotion("search_ai_${style.name}")
                         )
                     }
                 }
@@ -680,7 +700,9 @@ fun ExpressiveSearchBar(
                     imageVector = Icons.Outlined.Search,
                     contentDescription = null,
                     tint = colors.accent,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier
+                        .size(20.dp)
+                        .expressiveIconMotion("search_glass_${style.name}")
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 SearchFieldAndClear()
@@ -720,7 +742,9 @@ fun ExpressiveSearchBar(
                                 imageVector = Icons.Default.AutoAwesome,
                                 contentDescription = "Frosted AI Assistant",
                                 tint = colors.accent,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier
+                                    .size(19.dp)
+                                    .expressiveIconMotion("search_ai_${style.name}")
                             )
                         }
                     }
@@ -743,7 +767,9 @@ fun ExpressiveSearchBar(
                     imageVector = Icons.Outlined.Search,
                     contentDescription = null,
                     tint = colors.muted,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier
+                        .size(20.dp)
+                        .expressiveIconMotion("search_glass_${style.name}")
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 SearchFieldAndClear(fontSize = 14.sp)
@@ -780,7 +806,9 @@ fun ExpressiveSearchBar(
                             imageVector = Icons.Default.AutoAwesome,
                             contentDescription = null,
                             tint = colors.ink,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier
+                                .size(15.dp)
+                                .expressiveIconMotion("search_ai_${style.name}")
                         )
                         Text(
                             text = "Ask AI",
@@ -1103,7 +1131,8 @@ fun ExpressiveScreenHeader(
                 iconTint = colors.text,
                 size = if (rightAction != null) 44.dp else 52.dp,
                 lobes = 8,
-                shape = cornerShape(18f)
+                shape = cornerShape(18f),
+                iconModifier = Modifier.expressiveIconMotion("header_left_$title")
             )
 
             Column(
@@ -1121,7 +1150,8 @@ fun ExpressiveScreenHeader(
                     letterSpacing = if (rightAction != null) (-0.4).sp else (-1).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Start
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.expressiveTitleMotion("header_title_$title")
                 )
                 if (subtitle.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(2.dp))
@@ -1186,7 +1216,16 @@ fun ExpressiveScreenHeader(
                     iconTint = colors.accent,
                     size = 52.dp,
                     lobes = 8,
-                    shape = roundShape()
+                    shape = roundShape(),
+                    iconModifier = Modifier.expressiveIconMotion(
+                        seedKey = "header_right_${rightDescription}_$title",
+                        pool = listOf(
+                            AmbientMotionStyle.GENTLE_WIGGLE,
+                            AmbientMotionStyle.SQUARE_BOUNCE,
+                            AmbientMotionStyle.PULSE_BREATHE,
+                            AmbientMotionStyle.CIRCLE_SPIN
+                        )
+                    )
                 )
             } else {
                 Spacer(modifier = Modifier.size(52.dp))
@@ -1288,6 +1327,7 @@ fun ShowHiddenFilesButton(
         iconTint = iconTint,
         description = if (showHidden) "Hide hidden files" else "Show hidden files",
         modifier = modifier,
+        iconModifier = Modifier.expressiveIconMotion("toolbar_hidden_eye"),
         size = size,
         lobes = 8
     )
@@ -3015,7 +3055,12 @@ private fun ExpressiveFolderStyledGridCard(
                     imageVector = if (isSelected) Icons.Default.Check else Icons.Rounded.Folder,
                     contentDescription = if (isSelected) "Selected" else file.name,
                     tint = if (isSelected) colors.ink else visuals.iconTint,
-                    modifier = Modifier.size(iconSize)
+                    modifier = Modifier
+                        .size(iconSize)
+                        .then(
+                            if (!isSelected) Modifier.expressiveIconMotion("folder_grid_${file.name}")
+                            else Modifier
+                        )
                 )
             }
 
@@ -3557,7 +3602,12 @@ private fun ExpressiveFolderStyledListRow(
                                 imageVector = if (isSelected) Icons.Default.Check else Icons.Rounded.Folder,
                                 contentDescription = if (isSelected) "Selected" else file.name,
                                 tint = if (isSelected) colors.ink else visuals.iconTint,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier
+                                    .size(19.dp)
+                                    .then(
+                                        if (!isSelected) Modifier.expressiveIconMotion("folder_list_split_${file.name}")
+                                        else Modifier
+                                    )
                             )
                         }
                     }
@@ -3594,7 +3644,12 @@ private fun ExpressiveFolderStyledListRow(
                             imageVector = if (isSelected) Icons.Default.Check else Icons.Rounded.Folder,
                             contentDescription = if (isSelected) "Selected" else file.name,
                             tint = if (isSelected) colors.ink else visuals.iconTint,
-                            modifier = Modifier.size(iconSize)
+                            modifier = Modifier
+                                .size(iconSize)
+                                .then(
+                                    if (!isSelected) Modifier.expressiveIconMotion("folder_list_${file.name}")
+                                    else Modifier
+                                )
                         )
                     }
                 }

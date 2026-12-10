@@ -1984,10 +1984,8 @@ class FileRepository(private val context: Context) {
             )
         }.sortedByDescending { it.lastModified }
 
-        val stat = android.os.StatFs(Environment.getDataDirectory().absolutePath)
-        val totalStorageBytes = stat.totalBytes
-        val freeStorageBytes = stat.availableBytes
-        val usedStorageBytes = totalStorageBytes - freeStorageBytes
+        val (totalStorageBytes, freeStorageBytes) = com.ripple.filemanager.data.StorageUtils.getInternalStorageBytes(context)
+        val usedStorageBytes = (totalStorageBytes - freeStorageBytes).coerceAtLeast(0L)
 
         // Calculate other bytes by subtracting known categories from the actual used space
         val knownScannedBytes = docsSize + imgSize + vidSize + audioSize + appSize + archiveSize

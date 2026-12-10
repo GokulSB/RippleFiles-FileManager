@@ -80,10 +80,20 @@ fun VideoPlayerControlsOverlay(
     onSettingsClick: () -> Unit,
     onRotationLockToggle: () -> Unit,
     isRotationLocked: Boolean,
+    onSeekingChange: (Boolean) -> Unit = {},
+    zoomScale: Float = 1f,
+    onResetZoom: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isSeeking by remember { mutableStateOf(false) }
-    var scrubPositionMs by remember { mutableStateOf(0L) }
+    var scrubPositionMs by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(isControlsVisible) {
+        if (!isControlsVisible && isSeeking) {
+            isSeeking = false
+            onSeekingChange(false)
+        }
+    }
 
     val displayPosition = if (isSeeking) scrubPositionMs else currentPositionMs
     val progress = if (durationMs > 0L) {
@@ -386,19 +396,39 @@ fun VideoPlayerControlsOverlay(
                             color = Color.White
                         )
 
-                        // Speed Pill Button
-                        Surface(
-                            shape = CircleShape,
-                            color = ExpressiveTheme.colors.accent,
-                            contentColor = ExpressiveTheme.colors.ink,
-                            modifier = Modifier.clickable { onSettingsClick() }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "${speed}x",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                            )
+                            if (kotlin.math.abs(zoomScale - 1f) > 0.05f) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color.White.copy(alpha = 0.2f),
+                                    contentColor = Color.White,
+                                    modifier = Modifier.clickable { onResetZoom() }
+                                ) {
+                                    Text(
+                                        text = String.format(java.util.Locale.US, "%.1fx · Reset", zoomScale),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                    )
+                                }
+                            }
+                            // Speed Pill Button
+                            Surface(
+                                shape = CircleShape,
+                                color = ExpressiveTheme.colors.accent,
+                                contentColor = ExpressiveTheme.colors.ink,
+                                modifier = Modifier.clickable { onSettingsClick() }
+                            ) {
+                                Text(
+                                    text = "${speed}x",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                )
+                            }
                         }
                     }
 
@@ -406,12 +436,17 @@ fun VideoPlayerControlsOverlay(
                     ExpressiveSlider(
                         value = progress,
                         onValueChange = { frac ->
-                            isSeeking = true
-                            scrubPositionMs = (frac * durationMs).toLong()
+                            if (!isSeeking) {
+                                isSeeking = true
+                                onSeekingChange(true)
+                            }
+                            scrubPositionMs = (frac * durationMs.coerceAtLeast(0L)).toLong()
                         },
                         onValueChangeFinished = {
+                            val target = scrubPositionMs
                             isSeeking = false
-                            onSeek(scrubPositionMs)
+                            onSeekingChange(false)
+                            onSeek(target)
                         },
                         valueRange = 0f..1f,
                         modifier = Modifier.fillMaxWidth()
@@ -431,6 +466,7 @@ fun VideoPlayerGestureHud(
     volumePercent: Float?,     // 0f..1f
     seekDeltaMs: Long?,        // +/- delta
     isSpeedBoosting: Boolean,
+    zoomScale: Float? = null,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -512,6 +548,34 @@ fun VideoPlayerGestureHud(
                     val sign = if (seekDeltaMs >= 0) "+" else ""
                     Text(
                         text = "$sign${formatVideoTime(seekDeltaMs)}",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+
+        // Pinch Zoom HUD
+        if (zoomScale != null) {
+            Surface(
+                shape = cornerShape(28f),
+                color = Color.Black.copy(alpha = 0.75f),
+                contentColor = Color.White
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AspectRatio,
+                        contentDescription = null,
+                        tint = ExpressiveTheme.colors.accent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = String.format(java.util.Locale.US, "%.2fx", zoomScale),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White

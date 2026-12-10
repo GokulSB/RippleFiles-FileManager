@@ -544,7 +544,7 @@ class FloatingVideoService : Service() {
 
         val eng = engine ?: LibVlcPlayerEngine(this, subtitleManager.getSubtitleStyle()).also { e ->
             engine = e
-            videoLayout?.let { e.attachVideoLayout(it) }
+            videoLayout?.let { e.attachVideoLayout(it, useTextureView = true) }
             serviceScope.launch {
                 e.videoWidth.collect { w ->
                     val h = e.videoHeight.value

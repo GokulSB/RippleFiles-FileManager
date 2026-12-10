@@ -30,6 +30,7 @@ fun CookieIcon(
     icon: ImageVector,
     bgColor: Color,
     modifier: Modifier = Modifier,
+    iconModifier: Modifier = Modifier,
     iconTint: Color = ExpressiveTokens.OnPastel,
     size: Dp = 44.dp,
     lobes: Int = 8,
@@ -48,7 +49,9 @@ fun CookieIcon(
             imageVector = icon,
             contentDescription = null,
             tint = iconTint,
-            modifier = Modifier.size(size * 0.48f)
+            modifier = Modifier
+                .size(size * 0.48f)
+                .then(iconModifier)
         )
     }
 }
@@ -64,6 +67,7 @@ fun CookieIconButton(
     bgColor: Color,
     description: String,
     modifier: Modifier = Modifier,
+    iconModifier: Modifier = Modifier,
     iconTint: Color = ExpressiveTokens.OnPastel,
     size: Dp = 44.dp,
     iconSize: Dp = size * 0.48f,
@@ -101,7 +105,9 @@ fun CookieIconButton(
             imageVector = icon,
             contentDescription = description,
             tint = iconTint,
-            modifier = Modifier.size(iconSize)
+            modifier = Modifier
+                .size(iconSize)
+                .then(iconModifier)
         )
     }
 }

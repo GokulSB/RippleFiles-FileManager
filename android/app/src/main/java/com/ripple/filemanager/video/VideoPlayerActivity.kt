@@ -37,6 +37,7 @@ import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -51,6 +52,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -77,7 +79,7 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 enum class DragDirection {
-    NONE, HORIZONTAL, VERTICAL
+    NONE, HORIZONTAL, VERTICAL, PAN
 }
 
 class VideoPlayerActivity : ComponentActivity() {
@@ -109,6 +111,12 @@ class VideoPlayerActivity : ComponentActivity() {
     private var isEnteringPip = false
     private var isRotationLockedState = false
     private var videoLayoutRef: VLCVideoLayout? = null
+    private var lastPipPlaying: Boolean? = null
+    private var lastPipWidth: Int = -1
+    private var lastPipHeight: Int = -1
+    private var lastPipAspect: VideoAspectRatio? = null
+    private var lastPipAutoEnter: Boolean? = null
+    private var lastPipInPip: Boolean? = null
 
     private val pipActionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -496,14 +504,36 @@ class VideoPlayerActivity : ComponentActivity() {
         return builder.build()
     }
 
-    private fun updatePipParams() {
+    private fun updatePipParams(force: Boolean = false) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
                 return
             }
-            if (isFinishing || isDestroyed) return
+            if (isFinishing || isDestroyed || isEnteringPip) return
+            val playing = isCurrentlyPlaying()
+            val eng = engine
+            val w = eng?.videoWidth?.value ?: 16
+            val h = eng?.videoHeight?.value ?: 9
+            val asp = eng?.aspectRatio?.value
+            val allowAuto = prefs.pictureInPicture && playing
+            if (!force &&
+                lastPipPlaying == playing &&
+                lastPipWidth == w &&
+                lastPipHeight == h &&
+                lastPipAspect == asp &&
+                lastPipAutoEnter == allowAuto &&
+                lastPipInPip == isInPipMode
+            ) {
+                return
+            }
+            lastPipPlaying = playing
+            lastPipWidth = w
+            lastPipHeight = h
+            lastPipAspect = asp
+            lastPipAutoEnter = allowAuto
+            lastPipInPip = isInPipMode
             try {
-                setPictureInPictureParams(buildPipParams())
+                setPictureInPictureParams(buildPipParams(allowAuto))
             } catch (e: Exception) {
                 Log.e(TAG, "Error updating PiP params", e)
             }
@@ -777,14 +807,22 @@ class VideoPlayerActivity : ComponentActivity() {
         val videoWidth by playerEngine.videoWidth.collectAsState()
         val videoHeight by playerEngine.videoHeight.collectAsState()
 
-        LaunchedEffect(videoWidth, videoHeight, playbackState) {
-            updatePipParams()
+        LaunchedEffect(videoWidth, videoHeight, playbackState, isInPipMode) {
+            if (playbackState is PlaybackState.Playing || playbackState is PlaybackState.Paused || playbackState is PlaybackState.Ended) {
+                updatePipParams()
+            }
         }
 
         // UI state
         var isControlsVisible by remember { mutableStateOf(true) }
         var isControlsLocked by remember { mutableStateOf(false) }
         var isRotationLocked by remember { mutableStateOf(false) }
+        var isUserSeeking by remember { mutableStateOf(false) }
+
+        // Pinch & drag zoom state
+        var zoomScale by remember { mutableFloatStateOf(1f) }
+        var panOffset by remember { mutableStateOf(Offset.Zero) }
+        var hudZoom by remember { mutableStateOf<Float?>(null) }
 
         // Sheets state
         var showAudioSheet by remember { mutableStateOf(false) }
@@ -796,6 +834,9 @@ class VideoPlayerActivity : ComponentActivity() {
                 showAudioSheet = false
                 showSubtitleSheet = false
                 showSettingsSheet = false
+                zoomScale = 1f
+                panOffset = Offset.Zero
+                hudZoom = null
             }
         }
 
@@ -822,9 +863,9 @@ class VideoPlayerActivity : ComponentActivity() {
             }
         } else "Video"
 
-        // Auto-hide controls timer
-        LaunchedEffect(isControlsVisible, playbackState, isControlsLocked) {
-            if (isControlsVisible && playbackState is PlaybackState.Playing && !isControlsLocked) {
+        // Auto-hide controls timer (paused while user is dragging time slider)
+        LaunchedEffect(isControlsVisible, playbackState, isControlsLocked, isUserSeeking) {
+            if (isControlsVisible && playbackState is PlaybackState.Playing && !isControlsLocked && !isUserSeeking) {
                 delay(4500)
                 isControlsVisible = false
             }
@@ -864,23 +905,34 @@ class VideoPlayerActivity : ComponentActivity() {
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
+                .clipToBounds()
         ) {
-            // VLC Video View container
+            val refreshSurfaceRunnable = remember(playerEngine) {
+                Runnable { playerEngine.refreshVideoSurface() }
+            }
+            // VLC Video View container (hardware SurfaceView for smooth 60fps & PiP)
             AndroidView(
                 factory = { ctx ->
                     VLCVideoLayout(ctx).apply {
                         videoLayoutRef = this
-                        playerEngine.attachVideoLayout(this)
+                        playerEngine.attachVideoLayout(this, useTextureView = false)
                         addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
                             if ((r - l) != (or - ol) || (b - t) != (ob - ot)) {
-                                post { playerEngine.refreshVideoSurface() }
+                                removeCallbacks(refreshSurfaceRunnable)
+                                postDelayed(refreshSurfaceRunnable, 120L)
                             }
                         }
                     }
                 },
                 update = { layout ->
                     videoLayoutRef = layout
-                    playerEngine.attachVideoLayout(layout)
+                    playerEngine.attachVideoLayout(layout, useTextureView = false)
+                    val activeScale = if (isInPipMode) 1f else zoomScale
+                    val activePan = if (isInPipMode) Offset.Zero else panOffset
+                    layout.scaleX = activeScale
+                    layout.scaleY = activeScale
+                    layout.translationX = activePan.x
+                    layout.translationY = activePan.y
                 },
                 modifier = Modifier.fillMaxSize()
             )
@@ -902,6 +954,7 @@ class VideoPlayerActivity : ComponentActivity() {
                             prefs.gestureSwipeSeek,
                             prefs.gestureDoubleTapSeek,
                             prefs.gestureLongPressSpeed,
+                            prefs.gesturePinchZoom,
                             duration,
                             playbackState
                         ) {
@@ -919,6 +972,7 @@ class VideoPlayerActivity : ComponentActivity() {
                                 var dragDirection = DragDirection.NONE
                                 var totalDragX = 0f
                                 var totalDragY = 0f
+                                var wasPinching = false
 
                                 val initialBrightness = getWindowBrightness()
                                 val initialVolumeFraction = getVolumeFraction()
@@ -930,7 +984,7 @@ class VideoPlayerActivity : ComponentActivity() {
                                 if (prefs.gestureLongPressSpeed && playbackState is PlaybackState.Playing) {
                                     longPressJob = coroutineScope.launch {
                                         delay(450)
-                                        if (dragDirection == DragDirection.NONE) {
+                                        if (dragDirection == DragDirection.NONE && !wasPinching) {
                                             isBoostingSpeed = true
                                             isSpeedBoosting = true
                                             playerEngine.setSpeed(2.0f)
@@ -940,17 +994,34 @@ class VideoPlayerActivity : ComponentActivity() {
 
                                 while (true) {
                                     val event = awaitPointerEvent()
+                                    val pressedCount = event.changes.count { it.pressed }
 
-                                    // Pinch to zoom aspect ratio
-                                    if (prefs.gesturePinchZoom && event.changes.size >= 2) {
+                                    // Multi-touch pinch & pan to zoom in / zoom out smoothly
+                                    if (prefs.gesturePinchZoom && pressedCount >= 2) {
+                                        wasPinching = true
                                         longPressJob?.cancel()
                                         longPressJob = null
                                         val zoom = event.calculateZoom()
-                                        if (zoom > 1.25f && aspectRatio != VideoAspectRatio.ZOOM) {
-                                            playerEngine.setAspectRatio(VideoAspectRatio.ZOOM)
-                                        } else if (zoom < 0.8f && aspectRatio != VideoAspectRatio.FIT) {
-                                            playerEngine.setAspectRatio(VideoAspectRatio.FIT)
+                                        val pan = event.calculatePan()
+                                        val newScale = (zoomScale * zoom).coerceIn(0.5f, 4.0f)
+                                        zoomScale = newScale
+                                        hudZoom = newScale
+                                        if (newScale <= 1.02f) {
+                                            panOffset = Offset.Zero
+                                        } else {
+                                            val maxPanX = ((sizeWidth * (newScale - 1f)) / 2f).coerceAtLeast(0f)
+                                            val maxPanY = ((sizeHeight * (newScale - 1f)) / 2f).coerceAtLeast(0f)
+                                            panOffset = Offset(
+                                                (panOffset.x + pan.x).coerceIn(-maxPanX, maxPanX),
+                                                (panOffset.y + pan.y).coerceIn(-maxPanY, maxPanY)
+                                            )
                                         }
+                                        event.changes.forEach { it.consume() }
+                                        continue
+                                    }
+
+                                    if (wasPinching) {
+                                        if (pressedCount == 0) break
                                         event.changes.forEach { it.consume() }
                                         continue
                                     }
@@ -971,7 +1042,9 @@ class VideoPlayerActivity : ComponentActivity() {
                                             longPressJob?.cancel()
                                             longPressJob = null
 
-                                            if (abs(totalDragX) > abs(totalDragY)) {
+                                            if (prefs.gesturePinchZoom && zoomScale > 1.05f) {
+                                                dragDirection = DragDirection.PAN
+                                            } else if (abs(totalDragX) > abs(totalDragY)) {
                                                 if (prefs.gestureSwipeSeek && duration > 0) {
                                                     dragDirection = DragDirection.HORIZONTAL
                                                 }
@@ -984,6 +1057,15 @@ class VideoPlayerActivity : ComponentActivity() {
                                     }
 
                                     when (dragDirection) {
+                                        DragDirection.PAN -> {
+                                            change.consume()
+                                            val maxPanX = ((sizeWidth * (zoomScale - 1f)) / 2f).coerceAtLeast(0f)
+                                            val maxPanY = ((sizeHeight * (zoomScale - 1f)) / 2f).coerceAtLeast(0f)
+                                            panOffset = Offset(
+                                                (panOffset.x + deltaX).coerceIn(-maxPanX, maxPanX),
+                                                (panOffset.y + deltaY).coerceIn(-maxPanY, maxPanY)
+                                            )
+                                        }
                                         DragDirection.VERTICAL -> {
                                             change.consume()
                                             // Swiping UP decreases Y (delta is positive)
@@ -1015,7 +1097,17 @@ class VideoPlayerActivity : ComponentActivity() {
                                 longPressJob?.cancel()
                                 longPressJob = null
 
-                                if (isBoostingSpeed) {
+                                if (wasPinching) {
+                                    if (zoomScale in 0.93f..1.07f) {
+                                        zoomScale = 1f
+                                        panOffset = Offset.Zero
+                                        hudZoom = 1f
+                                    }
+                                    coroutineScope.launch {
+                                        delay(700)
+                                        hudZoom = null
+                                    }
+                                } else if (isBoostingSpeed) {
                                     isSpeedBoosting = false
                                     playerEngine.setSpeed(speed)
                                 } else if (dragDirection == DragDirection.HORIZONTAL) {
@@ -1076,7 +1168,8 @@ class VideoPlayerActivity : ComponentActivity() {
                     brightnessPercent = hudBrightness,
                     volumePercent = hudVolume,
                     seekDeltaMs = hudSeekDelta,
-                    isSpeedBoosting = isSpeedBoosting
+                    isSpeedBoosting = isSpeedBoosting,
+                    zoomScale = hudZoom
                 )
 
                 val isPlaying = playerEngine.isPlaying || playbackState is PlaybackState.Playing
@@ -1111,12 +1204,16 @@ class VideoPlayerActivity : ComponentActivity() {
                     onNextClick = {
                         if (playlistIndex < playlist.size - 1) {
                             playlistIndex++
+                            zoomScale = 1f
+                            panOffset = Offset.Zero
                             loadCurrentVideo()
                         }
                     },
                     onPreviousClick = {
                         if (playlistIndex > 0) {
                             playlistIndex--
+                            zoomScale = 1f
+                            panOffset = Offset.Zero
                             loadCurrentVideo()
                         }
                     },
@@ -1157,7 +1254,13 @@ class VideoPlayerActivity : ComponentActivity() {
                             applyOrientationPreference(prefs.defaultOrientation)
                         }
                     },
-                    isRotationLocked = isRotationLocked
+                    isRotationLocked = isRotationLocked,
+                    onSeekingChange = { isUserSeeking = it },
+                    zoomScale = zoomScale,
+                    onResetZoom = {
+                        zoomScale = 1f
+                        panOffset = Offset.Zero
+                    }
                 )
             }
 

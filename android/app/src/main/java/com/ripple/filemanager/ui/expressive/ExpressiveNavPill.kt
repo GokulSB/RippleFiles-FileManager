@@ -196,10 +196,19 @@ fun ExpressiveNavShell(
                 }
 
                 // Matching 52dp circular Create (+) button
+                val fabBreathing = if (!isFabExpanded && !isFabPressed) {
+                    Modifier.expressiveIconMotion(
+                        seedKey = "nav_fab_container",
+                        pool = listOf(AmbientMotionStyle.PULSE_BREATHE, AmbientMotionStyle.FLOAT_BOB)
+                    )
+                } else {
+                    Modifier
+                }
                 Box(
                     modifier = Modifier
                         .size(52.dp)
                         .pressScale(pressedScale = 0.92f, interactionSource = fabInteractionSource)
+                        .then(fabBreathing)
                         .shadow(
                             elevation = 6.dp,
                             shape = fabShape,
@@ -222,6 +231,7 @@ fun ExpressiveNavShell(
                         tint = colors.ink,
                         modifier = Modifier
                             .size(25.dp)
+                            .expressiveIconMotion("nav_fab", forcedStyle = AmbientMotionStyle.CIRCLE_SPIN)
                             .graphicsLayer { rotationZ = fabRotation }
                     )
                 }
@@ -272,6 +282,10 @@ private fun ThumbClusterNavItem(
             tint = tint,
             modifier = Modifier
                 .size(24.dp)
+                .expressiveIconMotion(
+                    seedKey = "nav_tab_$label",
+                    pool = if (active) AmbientMotionStyle.entries else listOf(AmbientMotionStyle.FLOAT_BOB, AmbientMotionStyle.PULSE_BREATHE)
+                )
                 .graphicsLayer {
                     scaleX = iconScale
                     scaleY = iconScale

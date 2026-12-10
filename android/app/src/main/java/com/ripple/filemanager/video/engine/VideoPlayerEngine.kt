@@ -23,7 +23,7 @@ interface VideoPlayerEngine {
     val videoHeight: StateFlow<Int>
     val isPlaying: Boolean
 
-    fun attachVideoLayout(layout: VLCVideoLayout)
+    fun attachVideoLayout(layout: VLCVideoLayout, useTextureView: Boolean = false)
     fun detachVideoLayout()
     fun refreshVideoSurface()
 

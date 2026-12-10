@@ -145,7 +145,8 @@ private fun FabMenuPillItem(
             bgColor = pastel,
             iconTint = ExpressiveTokens.OnPastel,
             size = 38.dp,
-            lobes = 8
+            lobes = 8,
+            iconModifier = Modifier.expressiveIconMotion("fab_menu_$title")
         )
         Text(
             text = title,

@@ -195,9 +195,9 @@ private fun ExpressiveStorageOverview(
 ) {
     val colors = ExpressiveTheme.colors
     val usedBytes = (data.totalStorageBytes - data.freeStorageBytes).coerceAtLeast(0L)
-    val totalGb = data.totalStorageBytes.toFloat() / (1024f * 1024f * 1024f)
-    val usedGb = usedBytes.toFloat() / (1024f * 1024f * 1024f)
-    val freeGb = data.freeStorageBytes.toFloat() / (1024f * 1024f * 1024f)
+    val totalGb = com.ripple.filemanager.data.StorageUtils.bytesToDecimalGb(data.totalStorageBytes)
+    val usedGb = com.ripple.filemanager.data.StorageUtils.bytesToDecimalGb(usedBytes)
+    val freeGb = com.ripple.filemanager.data.StorageUtils.bytesToDecimalGb(data.freeStorageBytes)
     val freePercent = if (data.totalStorageBytes > 0) (data.freeStorageBytes * 100 / data.totalStorageBytes).toInt() else 0
 
     val categoryList = remember(data) {

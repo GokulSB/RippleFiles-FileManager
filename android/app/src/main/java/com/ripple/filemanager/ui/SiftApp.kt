@@ -205,6 +205,10 @@ fun SiftApp(
         gridCardScale = state.gridCardScale,
         folderContainerStyle = state.folderContainerStyle,
         searchBarStyle = state.searchBarStyle,
+        categoryCardStyle = state.categoryCardStyle,
+        storageCardStyle = state.storageCardStyle,
+        storageCardMetric = state.storageCardMetric,
+        animationsEnabled = state.animationsEnabled,
         searchAllStorage = state.searchAllStorage,
         onToggleSearchScope = { onAction(AppAction.SetSearchAllStorage(it)) },
         onAiCommand = { command -> onAction(AppAction.RunAiSearch(command)) },
@@ -288,6 +292,7 @@ fun SiftApp(
 
         ModalNavigationDrawer(
             drawerState = drawerState,
+            gesturesEnabled = state.hasSeenOnboarding,
             drawerContent = {
                 DrawerContent(
                     state = state,
@@ -308,13 +313,14 @@ fun SiftApp(
 
             val currentScreen = when {
                 showAboutScreen -> "about"
+                state.showThemingStudio -> "theming_studio"
                 state.showSettingsScreen -> "settings"
                 state.showTrashScreen -> "trash"
                 state.showCleanerScreen -> "cleaner"
                 state.showVaultScreen -> "vault"
                 else -> state.location
             }
-            val isModalScreen = currentScreen in setOf("cleaner", "trash", "settings", "about", "vault")
+            val isModalScreen = currentScreen in setOf("cleaner", "trash", "settings", "theming_studio", "about", "vault")
 
             if (isWideScreen) {
                 Row(modifier = Modifier.fillMaxSize()) {
@@ -1153,8 +1159,6 @@ fun DrawerContent(
         }
     } // end if (false)
 
-
-
         if (showDropboxPopup) {
             if (state.isDropboxAuthenticated) {
                 ExpressiveConfirmationSheet(
@@ -1959,13 +1963,14 @@ fun MainContent(
 
     val targetLocation = when {
         showAboutScreen -> "about"
+        state.showThemingStudio -> "theming_studio"
         state.showSettingsScreen -> "settings"
         state.showTrashScreen -> "trash"
         state.showCleanerScreen -> "cleaner"
         state.showVaultScreen -> "vault"
         else -> state.location
     }
-    val isModalScreen = targetLocation in setOf("cleaner", "trash", "settings", "about", "vault")
+    val isModalScreen = targetLocation in setOf("cleaner", "trash", "settings", "theming_studio", "about", "vault")
 
     androidx.activity.compose.PredictiveBackHandler(
         enabled = !isModalScreen && (if (state.dualPaneMode != com.ripple.filemanager.DualPaneMode.OFF) canDualPaneGoBack else (state.selectedFiles.isEmpty() && state.query.isEmpty() && state.location != "home"))
@@ -2059,6 +2064,7 @@ fun MainContent(
 
             val screenKey = when {
                 showAboutScreen -> "about"
+                state.showThemingStudio -> "theming_studio"
                 state.showSettingsScreen -> "settings"
                 state.showTrashScreen -> "trash"
                 state.showCleanerScreen -> "cleaner"
@@ -2336,6 +2342,15 @@ fun MainContent(
                                 onAction = onAction,
                                 onClose = { onAction(AppAction.SetTrashScreenVisible(false)) }
                             )
+                        } else if (currentTargetLocation == "theming_studio") {
+                            BackHandler(enabled = true) {
+                                onAction(AppAction.SetShowThemingStudio(false))
+                            }
+                            ThemingStudioScreen(
+                                state = state,
+                                onAction = onAction,
+                                onBack = { onAction(AppAction.SetShowThemingStudio(false)) }
+                            )
                         } else if (currentTargetLocation == "settings") {
                             BackHandler(enabled = true) {
                                 onAction(AppAction.SetShowSettingsScreen(false))
@@ -2360,7 +2375,13 @@ fun MainContent(
                             )
                         } else if (currentTargetLocation == "home") {
                             val defaultBrowse = android.os.Environment.getExternalStorageDirectory().absolutePath
-                            val targetStorageId = com.ripple.filemanager.getStorageIdForLocation(state.location, state.sdCardPath)
+                            val targetStorageId = com.ripple.filemanager.getStorageIdForLocation(
+                                state.location,
+                                state.sdCardPath,
+                                state.googleDriveAccountEmail,
+                                state.megaAccountEmail,
+                                state.otgStorages
+                            )
                             val browseTarget = state.storageStates[targetStorageId]?.lastLocation
                                 ?: state.lastBrowseLocation.ifEmpty { defaultBrowse }
 
@@ -2803,7 +2824,7 @@ fun MainContent(
                     )
                 }
 
-                if (((!isModalScreen && !targetLocation.startsWith("category/")) || state.isSelectionMode || state.clipboardPaths.isNotEmpty()) && viewingArchive == null) {
+                if (state.hasSeenOnboarding && (((!isModalScreen && !targetLocation.startsWith("category/")) || state.isSelectionMode || state.clipboardPaths.isNotEmpty()) && viewingArchive == null)) {
                     val selectedFileItems = remember(state.selectedFiles, state.files) {
                         state.files.filter { it.id in state.selectedFiles }
                     }
@@ -2953,7 +2974,13 @@ fun MainContent(
                                                 onAction(AppAction.SetShowVaultScreen(false))
                                             }
                                             val defaultBrowse = android.os.Environment.getExternalStorageDirectory().absolutePath
-                                            val targetStorageId = com.ripple.filemanager.getStorageIdForLocation(state.location, state.sdCardPath)
+                                            val targetStorageId = com.ripple.filemanager.getStorageIdForLocation(
+                                                state.location,
+                                                state.sdCardPath,
+                                                state.googleDriveAccountEmail,
+                                                state.megaAccountEmail,
+                                                state.otgStorages
+                                            )
                                             val browseTarget = state.storageStates[targetStorageId]?.lastLocation
                                                 ?: state.lastBrowseLocation.ifEmpty { defaultBrowse }
                                             com.ripple.filemanager.ui.TabSwitchLatencyTracker.onActionDispatched(browseTarget)
@@ -3268,6 +3295,46 @@ fun MainContent(
                     haptics.tap()
                     showDeleteConfirm = false 
                     fileToDelete = null
+                }
+            )
+        }
+
+        val onboardingReduced = com.ripple.filemanager.ui.expressive.ExpressiveMotion.isReducedMotion()
+        androidx.compose.animation.AnimatedVisibility(
+            visible = !state.hasSeenOnboarding,
+            enter = if (onboardingReduced) fadeIn(androidx.compose.animation.core.snap()) else fadeIn(com.ripple.filemanager.ui.expressive.ExpressiveMotion.FastTween),
+            exit = if (onboardingReduced) fadeOut(androidx.compose.animation.core.snap()) else fadeOut(com.ripple.filemanager.ui.expressive.ExpressiveMotion.FadeTween) + scaleOut(targetScale = 1.03f, animationSpec = com.ripple.filemanager.ui.expressive.ExpressiveMotion.EffectsFast)
+        ) {
+            com.ripple.filemanager.ui.expressive.ExpressiveOnboardingScreen(
+                state = state,
+                onAction = onAction,
+                onConnectProvider = { provider ->
+                    when (provider) {
+                        com.ripple.filemanager.ui.expressive.OnboardingCloudProvider.GOOGLE_DRIVE -> {
+                            val gso = com.google.android.gms.auth.api.signin.GoogleSignInOptions.Builder(com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN)
+                                .requestEmail()
+                                .requestScopes(
+                                    com.google.android.gms.common.api.Scope(com.google.api.services.drive.DriveScopes.DRIVE_FILE),
+                                    com.google.android.gms.common.api.Scope(com.google.api.services.drive.DriveScopes.DRIVE)
+                                )
+                                .build()
+                            val client = com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(context, gso)
+                            client.signOut().addOnCompleteListener {
+                                googleSignInLauncher.launch(client.signInIntent)
+                            }
+                        }
+                        com.ripple.filemanager.ui.expressive.OnboardingCloudProvider.MEGA ->
+                            onAction(com.ripple.filemanager.AppAction.SetShowMegaPopup(true))
+                        com.ripple.filemanager.ui.expressive.OnboardingCloudProvider.DROPBOX -> showDropboxPopup = true
+                        com.ripple.filemanager.ui.expressive.OnboardingCloudProvider.SMB -> showSmbConnections = true
+                        com.ripple.filemanager.ui.expressive.OnboardingCloudProvider.NEXTCLOUD -> showNextcloudConnections = true
+                        com.ripple.filemanager.ui.expressive.OnboardingCloudProvider.WEBDAV -> showWebDavConnections = true
+                        com.ripple.filemanager.ui.expressive.OnboardingCloudProvider.SFTP -> showSftpConnections = true
+                        com.ripple.filemanager.ui.expressive.OnboardingCloudProvider.FTP -> showFtpConnections = true
+                    }
+                },
+                onOpenSettingsAfterOnboarding = {
+                    onAction(AppAction.SetShowSettingsScreen(true))
                 }
             )
         }

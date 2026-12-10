@@ -149,6 +149,21 @@ class MainActivity : FragmentActivity() {
         try {
             registerReceiver(screenOffReceiver, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF))
         } catch (_: Exception) {}
+        try {
+            val mediaFilter = android.content.IntentFilter().apply {
+                addAction(Intent.ACTION_MEDIA_MOUNTED)
+                addAction(Intent.ACTION_MEDIA_UNMOUNTED)
+                addAction(Intent.ACTION_MEDIA_EJECT)
+                addAction(Intent.ACTION_MEDIA_REMOVED)
+                addDataScheme("file")
+            }
+            ContextCompat.registerReceiver(this, storageHotplugReceiver, mediaFilter, ContextCompat.RECEIVER_EXPORTED)
+            val usbFilter = android.content.IntentFilter().apply {
+                addAction(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED)
+                addAction(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_DETACHED)
+            }
+            ContextCompat.registerReceiver(this, storageHotplugReceiver, usbFilter, ContextCompat.RECEIVER_EXPORTED)
+        } catch (_: Exception) {}
         if (savedInstanceState == null) {
             viewModel.onAppLaunch()
         }
@@ -241,6 +256,7 @@ class MainActivity : FragmentActivity() {
                         is AppAction.SetTrashScreenVisible -> viewModel.setTrashScreenVisible(action.visible)
                         is AppAction.SetCleanerScreenVisible -> viewModel.setCleanerScreenVisible(action.visible)
                         is AppAction.SetShowSettingsScreen -> viewModel.setShowSettingsScreen(action.show)
+                        is AppAction.SetShowThemingStudio -> viewModel.setShowThemingStudio(action.show)
                         is AppAction.SetShowVaultScreen -> viewModel.setShowVaultScreen(action.show)
                         is AppAction.SetVaultAlwaysShown -> viewModel.setVaultAlwaysShown(action.alwaysShown)
                         is AppAction.SetVaultTemporarilyUnhidden -> viewModel.setVaultTemporarilyUnhidden(action.unhidden)
@@ -372,6 +388,11 @@ class MainActivity : FragmentActivity() {
                         is AppAction.SetGridCardScale -> viewModel.setGridCardScale(action.scale)
                         is AppAction.SetFolderContainerStyle -> viewModel.setFolderContainerStyle(action.style)
                         is AppAction.SetSearchBarStyle -> viewModel.setSearchBarStyle(action.style)
+                        is AppAction.SetCategoryCardStyle -> viewModel.setCategoryCardStyle(action.style)
+                        is AppAction.SetStorageCardStyle -> viewModel.setStorageCardStyle(action.style)
+                        is AppAction.SetStorageCardMetric -> viewModel.setStorageCardMetric(action.metric)
+                        is AppAction.SetHomeCategoryLayout -> viewModel.setHomeCategoryLayout(action.layout)
+                        is AppAction.ResetHomeCategoryLayout -> viewModel.resetHomeCategoryLayout()
                         is AppAction.SetSearchAllStorage -> viewModel.setSearchAllStorage(action.allStorage)
                         is AppAction.SetListMode -> viewModel.setListMode(action.isList)
                         is AppAction.SetCustomAppName -> viewModel.setCustomAppName(action.name)
@@ -428,6 +449,9 @@ class MainActivity : FragmentActivity() {
                         is AppAction.SaveIncomingShare -> viewModel.saveIncomingShare(action.destinationPath)
                         is AppAction.DismissIncomingShare -> viewModel.dismissIncomingShare()
                         is AppAction.UpdateIncomingShareDestination -> viewModel.updateIncomingShareDestination(action.destinationPath)
+                        is AppAction.CompleteOnboarding -> viewModel.completeOnboarding()
+                        is AppAction.ReopenOnboarding -> viewModel.reopenOnboarding()
+                        is AppAction.SetAnimationsEnabled -> viewModel.setAnimationsEnabled(action.enabled)
                     }
                 }
             }
@@ -530,6 +554,10 @@ class MainActivity : FragmentActivity() {
             lastHadStorageAccess = true
         } else {
             lastHadStorageAccess = false
+            if (!viewModel.state.value.hasSeenOnboarding) {
+                // First-run onboarding presents dedicated Expressive permission controls instead of blocking with a system dialog
+                return
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 if (!hasUserDismissedPermissionDialog && (permissionDialog == null || !permissionDialog!!.isShowing)) {
                     showPermissionDialog()
@@ -618,6 +646,20 @@ class MainActivity : FragmentActivity() {
         ).show()
     }
 
+    private val storageHotplugReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
+            val action = intent?.action ?: return
+            if (action == android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED) {
+                lifecycleScope.launch {
+                    kotlinx.coroutines.delay(700L)
+                    viewModel.reload()
+                }
+            } else {
+                viewModel.reload()
+            }
+        }
+    }
+
     private val screenOffReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
             if (intent?.action == android.content.Intent.ACTION_SCREEN_OFF) {
@@ -632,6 +674,9 @@ class MainActivity : FragmentActivity() {
         permissionDialog = null
         try {
             unregisterReceiver(screenOffReceiver)
+        } catch (_: Exception) {}
+        try {
+            unregisterReceiver(storageHotplugReceiver)
         } catch (_: Exception) {}
     }
 }

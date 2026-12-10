@@ -56,6 +56,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import com.ripple.filemanager.AppAction
 import com.ripple.filemanager.AppState
@@ -114,11 +116,23 @@ fun ExpressiveHomeScreen(
     val currentOnSwipeToBrowse by androidx.compose.runtime.rememberUpdatedState(onSwipeToBrowse)
     val density = LocalDensity.current
     val swipeThreshold = with(density) { 60.dp.toPx() }
+    var homeListCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var storageCardCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     val swipeModifier = if (state.query.isEmpty() && onSwipeToBrowse != null) {
         Modifier.pointerInput(Unit) {
             awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val listCoords = homeListCoords
+                val cardCoords = storageCardCoords
+                val startedInStorageCard = if (listCoords?.isAttached == true && cardCoords?.isAttached == true) {
+                    runCatching { listCoords.localBoundingBoxOf(cardCoords, clipBounds = false).contains(down.position) }.getOrDefault(false)
+                } else {
+                    false
+                }
+                if (startedInStorageCard) {
+                    return@awaitEachGesture
+                }
                 var totalDragX = 0f
                 var totalDragY = 0f
                 var hasTriggered = false
@@ -152,6 +166,7 @@ fun ExpressiveHomeScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
+            .onGloballyPositioned { homeListCoords = it }
             .then(swipeModifier)
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -175,25 +190,29 @@ fun ExpressiveHomeScreen(
                     state = state,
                     onOpenStorageSwitcher = { showStorageSheet = true },
                     onAction = onAction,
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = if (reduced) snap() else ExpressiveMotion.FastTween,
-                        fadeOutSpec = if (reduced) snap() else ExpressiveMotion.FadeTween,
-                        placementSpec = if (reduced) snap() else ExpressiveMotion.IntOffsetSpringSpec
-                    )
+                    modifier = Modifier
+                        .onGloballyPositioned { storageCardCoords = it }
+                        .animateItem(
+                            fadeInSpec = if (reduced) snap() else ExpressiveMotion.FastTween,
+                            fadeOutSpec = if (reduced) snap() else ExpressiveMotion.FadeTween,
+                            placementSpec = if (reduced) snap() else ExpressiveMotion.IntOffsetSpringSpec
+                        )
                 )
             }
 
             // 3. Categories Grid
-            item(key = "categories") {
-                ExpressiveCategoriesSection(
-                    state = state,
-                    onAction = onAction,
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = if (reduced) snap() else ExpressiveMotion.FastTween,
-                        fadeOutSpec = if (reduced) snap() else ExpressiveMotion.FadeTween,
-                        placementSpec = if (reduced) snap() else ExpressiveMotion.IntOffsetSpringSpec
+            if (state.homeCategoryLayout.any { it.visible }) {
+                item(key = "categories") {
+                    ExpressiveCategoriesSection(
+                        state = state,
+                        onAction = onAction,
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = if (reduced) snap() else ExpressiveMotion.FastTween,
+                            fadeOutSpec = if (reduced) snap() else ExpressiveMotion.FadeTween,
+                            placementSpec = if (reduced) snap() else ExpressiveMotion.IntOffsetSpringSpec
+                        )
                     )
-                )
+                }
             }
         }
 
@@ -456,7 +475,8 @@ fun ExpressiveHomeScreen(
             state.location,
             state.sdCardPath,
             state.googleDriveAccountEmail,
-            state.megaAccountEmail
+            state.megaAccountEmail,
+            state.otgStorages
         )
         StorageSwitcherBottomSheet(
             state = state,
@@ -678,6 +698,23 @@ fun getConnectedStorages(state: AppState): List<ConnectedStorageItem> {
         )
     }
 
+    // 2b. USB OTG Drives (if present)
+    state.otgStorages.forEach { otg ->
+        items.add(
+            ConnectedStorageItem(
+                id = otg.id,
+                name = otg.label,
+                detail = "%.1f GB free".format(otg.freeGb),
+                totalGb = otg.totalGb.coerceAtLeast(0.1f),
+                freeGb = otg.freeGb.coerceAtLeast(0f),
+                location = otg.path,
+                icon = Icons.Outlined.Usb,
+                category = "large",
+                gaugeColor = ExpressiveTokens.PastelTeal
+            )
+        )
+    }
+
     // 3. Google Drive (if authenticated)
     if (state.googleDriveAccounts.isNotEmpty()) {
         state.googleDriveAccounts.forEach { email ->
@@ -885,6 +922,9 @@ fun ExpressiveStorageCard(
         }
     }
 
+    val storageStyle = LocalStorageCardStyle.current
+    val storageMetric = LocalStorageCardMetric.current
+    val showUsedPrimary = storageMetric == com.ripple.filemanager.StorageCardMetric.USED
     val heroScale = (LocalCornerRoundness.current * 2).coerceIn(0f, 2f)
     val heroShape = RoundedCornerShape(
         topStart = (40f * cornerScale(0)).dp,
@@ -922,6 +962,81 @@ fun ExpressiveStorageCard(
                 }
 
                 val cardInteraction = remember { MutableInteractionSource() }
+                val onStorageClick = {
+                    val stId = com.ripple.filemanager.getStorageIdForLocation(
+                        storage.location,
+                        state.sdCardPath,
+                        state.googleDriveAccountEmail,
+                        state.megaAccountEmail,
+                        state.otgStorages
+                    )
+                    onAction(AppAction.SwitchToStorage(stId, storage.location))
+                }
+
+                AnimatedContent(
+                    targetState = storageStyle,
+                    transitionSpec = {
+                        if (reduced) {
+                            fadeIn(snap()) togetherWith fadeOut(snap())
+                        } else {
+                            fadeIn(ExpressiveMotion.FastTween) togetherWith fadeOut(ExpressiveMotion.FadeTween)
+                        }
+                    },
+                    label = "home_storage_card_style"
+                ) { activeStyle ->
+                if (activeStyle != com.ripple.filemanager.StorageCardStyle.CLASSIC) {
+                    val cleaner = if (storage.id == "internal") state.cleanerData else null
+                    val rawTotalGb = storage.totalGb.coerceAtLeast(0f)
+                    val rawFreeGb = storage.freeGb.coerceAtLeast(0f)
+                    val rawUsedGb = (rawTotalGb - rawFreeGb).coerceAtLeast(0f)
+                    val segments = if (cleaner != null && cleaner.totalStorageBytes > 0L) {
+                        val totalBytesF = cleaner.totalStorageBytes.toFloat().coerceAtLeast(1f)
+                        val categoryEntries = listOf(
+                            Triple("Images", cleaner.images.totalSizeBytes, ExpressiveTokens.PastelCoral),
+                            Triple("Videos", cleaner.videos.totalSizeBytes, ExpressiveTokens.PastelRose),
+                            Triple("Audio", cleaner.audio.totalSizeBytes, ExpressiveTokens.PastelViolet),
+                            Triple("Docs", cleaner.documents.totalSizeBytes, ExpressiveTokens.PastelSky),
+                            Triple("Apps", cleaner.apps.totalSizeBytes, ExpressiveTokens.PastelSage),
+                            Triple("Archives", cleaner.archives.totalSizeBytes, ExpressiveTokens.PastelLilac)
+                        )
+                        val knownBytes = categoryEntries.sumOf { it.second }
+                        val usedTotalBytes = (cleaner.totalStorageBytes - cleaner.freeStorageBytes).coerceAtLeast(0L)
+                        val otherBytes = (usedTotalBytes - knownBytes).coerceAtLeast(0L)
+                        val combined = if (otherBytes > 0L) {
+                            categoryEntries + Triple("Other", otherBytes, colors.accent.copy(alpha = 0.72f))
+                        } else {
+                            categoryEntries
+                        }
+                        combined.filter { it.second > 0L }.map { (label, bytes, segColor) ->
+                            StorageSegment(
+                                label = label,
+                                sizeLabel = formatSize(bytes).replace(".00", ""),
+                                fraction = (bytes.toFloat() / totalBytesF).coerceIn(0f, 1f),
+                                color = segColor
+                            )
+                        }
+                    } else {
+                        emptyList()
+                    }
+                    val info = StorageInfo(
+                        freeGb = rawFreeGb,
+                        usedGb = rawUsedGb,
+                        totalGb = rawTotalGb,
+                        segments = segments,
+                        title = storage.name,
+                        icon = storage.icon,
+                        accentColor = storage.gaugeColor,
+                        showUsedAsPrimary = showUsedPrimary
+                    )
+                    StorageCard(
+                        info = info,
+                        style = activeStyle,
+                        modifier = cardModifier,
+                        onSwitcherClick = onOpenStorageSwitcher,
+                        endInset = if (storages.size > 1) 36.dp else 0.dp,
+                        onClick = onStorageClick
+                    )
+                } else {
                 Box(
                     modifier = cardModifier
                         .fillMaxWidth()
@@ -931,16 +1046,9 @@ fun ExpressiveStorageCard(
                         .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), heroShape)
                         .clickable(
                             interactionSource = cardInteraction,
-                            indication = LocalIndication.current
-                        ) {
-                            val stId = com.ripple.filemanager.getStorageIdForLocation(
-                                storage.location,
-                                state.sdCardPath,
-                                state.googleDriveAccountEmail,
-                                state.megaAccountEmail
-                            )
-                            onAction(AppAction.SwitchToStorage(stId, storage.location))
-                        }
+                            indication = LocalIndication.current,
+                            onClick = onStorageClick
+                        )
                         .padding(20.dp)
                 ) {
                     Row(
@@ -957,14 +1065,15 @@ fun ExpressiveStorageCard(
 
                         Spacer(modifier = Modifier.width(16.dp))
 
-                        // Right: Big thin free-space number + "GB free" pill, tappable storage name line, 8dp meter
+                        // Right: Big thin free/used number + pill, tappable storage name line, 8dp meter
                         Column(modifier = Modifier.weight(1f)) {
+                            val primaryValue = if (showUsedPrimary) usedGb else freeGb
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "%.1f".format(freeGb),
+                                    text = "%.1f".format(primaryValue),
                                     fontSize = 40.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = LocalAppFont.current,
@@ -978,7 +1087,7 @@ fun ExpressiveStorageCard(
                                         .padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Text(
-                                        text = stringResource(R.string.storage_gb_free),
+                                        text = if (showUsedPrimary) "GB used" else stringResource(R.string.storage_gb_free),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = LocalAppFont.current,
@@ -998,12 +1107,16 @@ fun ExpressiveStorageCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = stringResource(
-                                        R.string.used_of_storage,
-                                        storage.name,
-                                        "%.1f".format(usedGb),
-                                        "%.1f".format(totalGb)
-                                    ),
+                                    text = if (showUsedPrimary) {
+                                        "${storage.name} · %.1f free of %.1f GB".format(freeGb, totalGb)
+                                    } else {
+                                        stringResource(
+                                            R.string.used_of_storage,
+                                            storage.name,
+                                            "%.1f".format(usedGb),
+                                            "%.1f".format(totalGb)
+                                        )
+                                    },
                                     fontSize = 12.sp,
                                     fontFamily = LocalAppFont.current,
                                     color = colors.muted,
@@ -1080,6 +1193,8 @@ fun ExpressiveStorageCard(
                             Spacer(modifier = Modifier.width(36.dp))
                         }
                     }
+                }
+                }
                 }
             }
 
@@ -1266,59 +1381,148 @@ fun ExpressiveCategoriesSection(
         return formatted.replace(".00", "")
     }
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        // Row 1: two large tiles (Images, Videos)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            categories.take(2).forEachIndexed { i, cat ->
-                CategoryBentoTile(
-                    item = cat,
-                    subtitle = getCategorySubtitle(cat.filterKey),
-                    onClick = { handleCategoryClick(cat, onAction) },
-                    size = BentoSize.Large,
-                    slot = i,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+    fun getCategoryUsage(filterKey: String): Float {
+        val totalBytes = cleaner?.totalStorageBytes?.takeIf { it > 0L }
+            ?: (state.storageTotalGb.coerceAtLeast(1f).toDouble() * com.ripple.filemanager.data.StorageUtils.BYTES_PER_DECIMAL_GB).toLong()
+        if (cleaner == null) return 0f
+        val categoryBytes = when (filterKey) {
+            "image" -> cleaner.images.totalSizeBytes
+            "video" -> cleaner.videos.totalSizeBytes
+            "audio" -> cleaner.audio.totalSizeBytes
+            "doc" -> cleaner.documents.totalSizeBytes
+            "apk" -> cleaner.apps.totalSizeBytes
+            "download" -> cleaner.downloadsSizeBytes.takeIf { it > 0L } ?: cleaner.downloads.totalSizeBytes
+            "archive" -> cleaner.archives.totalSizeBytes
+            "large" -> if (cleaner.largeFilesSizeBytes > 0L) cleaner.largeFilesSizeBytes else cleaner.otherBytes
+            else -> 0L
         }
+        return computeCategoryUsageFraction(categoryBytes, totalBytes)
+    }
 
-        // Row 2: four compact tiles (Audio, Docs, Apps, Downloads)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            categories.drop(2).take(4).forEachIndexed { i, cat ->
-                CategoryBentoTile(
-                    item = cat,
-                    subtitle = getCategorySubtitle(cat.filterKey),
-                    onClick = { handleCategoryClick(cat, onAction) },
-                    size = BentoSize.Small,
-                    slot = i,
-                    modifier = Modifier.weight(1f)
+    val categoryStyle = LocalCategoryCardStyle.current
+    HomeCategoryLayoutGrid(
+        layout = state.homeCategoryLayout,
+        style = categoryStyle,
+        subtitleFor = { filterKey -> getCategorySubtitle(filterKey) },
+        usageFor = { filterKey -> getCategoryUsage(filterKey) },
+        onCategoryClick = { filterKey -> onAction(AppAction.SetLocation("category/$filterKey")) },
+        modifier = modifier
+    )
+}
+
+/**
+ * Shared ordered category grid used by both the Home screen and Theming Studio live preview.
+ */
+@Composable
+fun HomeCategoryLayoutGrid(
+    layout: List<com.ripple.filemanager.HomeCategoryLayoutItem>,
+    style: com.ripple.filemanager.CategoryCardStyle,
+    subtitleFor: (filterKey: String) -> String,
+    usageFor: (filterKey: String) -> Float,
+    onCategoryClick: (filterKey: String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val allCategories = remember {
+        mapOf(
+            "images" to CategoryItem(R.string.cat_images, Icons.Outlined.Image, "images", "image"),
+            "videos" to CategoryItem(R.string.cat_videos, Icons.Outlined.VideoFile, "videos", "video"),
+            "audio" to CategoryItem(R.string.cat_audio, Icons.Outlined.AudioFile, "audio", "audio"),
+            "docs" to CategoryItem(R.string.cat_docs, Icons.Outlined.Description, "docs", "doc"),
+            "apps" to CategoryItem(R.string.cat_apps, Icons.Outlined.Apps, "apps", "apk"),
+            "downloads" to CategoryItem(R.string.cat_downloads, Icons.Outlined.Download, "downloads", "download"),
+            "archives" to CategoryItem(R.string.cat_archives, Icons.Outlined.Archive, "archives", "archive"),
+            "large" to CategoryItem(R.string.cat_large, Icons.Outlined.Storage, "large", "large")
+        )
+    }
+
+    val visibleLayout = remember(layout) {
+        com.ripple.filemanager.HomeCategoryLayoutDefaults.normalize(layout).filter { it.visible }
+    }
+    if (visibleLayout.isEmpty()) return
+
+    val reduced = ExpressiveMotion.isReducedMotion()
+    AnimatedContent(
+        targetState = style,
+        transitionSpec = {
+            if (reduced) {
+                fadeIn(snap()) togetherWith fadeOut(snap())
+            } else {
+                fadeIn(ExpressiveMotion.FastTween) togetherWith fadeOut(ExpressiveMotion.FadeTween)
+            }
+        },
+        label = "home_category_card_style",
+        modifier = modifier.fillMaxWidth()
+    ) { activeStyle ->
+        if (activeStyle == com.ripple.filemanager.CategoryCardStyle.CLASSIC) {
+            val packedRows = remember(visibleLayout) {
+                com.ripple.filemanager.HomeCategoryLayoutDefaults.packRows(visibleLayout)
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                packedRows.forEach { row ->
+                    val isDefaultWidePair = row.size == 2 &&
+                        row.all { it.id == "archives" || it.id == "large" } &&
+                        row.all { it.size == com.ripple.filemanager.HomeCategorySize.LARGE }
+                    val rowHeight = when {
+                        isDefaultWidePair -> 76.dp
+                        row.any { it.size == com.ripple.filemanager.HomeCategorySize.LARGE } -> 128.dp
+                        else -> 112.dp
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        row.forEachIndexed { colIndex, layoutItem ->
+                            val cat = allCategories[layoutItem.id] ?: return@forEachIndexed
+                            val bentoSize = when {
+                                isDefaultWidePair -> BentoSize.Wide
+                                layoutItem.size == com.ripple.filemanager.HomeCategorySize.LARGE -> BentoSize.Large
+                                else -> BentoSize.Small
+                            }
+                            CategoryBentoTile(
+                                item = cat,
+                                subtitle = subtitleFor(cat.filterKey),
+                                onClick = { onCategoryClick(cat.filterKey) },
+                                size = bentoSize,
+                                slot = colIndex,
+                                modifier = Modifier
+                                    .weight(layoutItem.size.span.toFloat())
+                                    .height(rowHeight)
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            val mappedItems = visibleLayout.mapNotNull { layoutItem ->
+                val cat = allCategories[layoutItem.id] ?: return@mapNotNull null
+                val tier = if (layoutItem.size == com.ripple.filemanager.HomeCategorySize.SMALL) {
+                    CategoryTier.Small
+                } else {
+                    CategoryTier.Large
+                }
+                HomeCategoryItem(
+                    id = cat.pastelKey,
+                    name = stringResource(cat.titleRes),
+                    sizeLabel = subtitleFor(cat.filterKey),
+                    icon = cat.icon,
+                    container = ExpressiveTokens.categoryPastel(cat.pastelKey),
+                    accent = categoryAccentColor(cat.pastelKey),
+                    usage = usageFor(cat.filterKey),
+                    tier = tier,
+                    filterKey = cat.filterKey
                 )
             }
-        }
-
-        // Row 3: two wide pills (Archives, Large)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            categories.drop(6).take(2).forEachIndexed { i, cat ->
-                CategoryBentoTile(
-                    item = cat,
-                    subtitle = getCategorySubtitle(cat.filterKey),
-                    onClick = { handleCategoryClick(cat, onAction) },
-                    size = BentoSize.Wide,
-                    slot = i,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            CategoryGrid(
+                items = mappedItems,
+                style = activeStyle,
+                modifier = Modifier.fillMaxWidth(),
+                onItemClick = { clicked ->
+                    onCategoryClick(clicked.filterKey)
+                }
+            )
         }
     }
 }
@@ -1447,7 +1651,9 @@ private fun CategoryBentoTile(
                 imageVector = item.icon,
                 contentDescription = null,
                 tint = onPastel,
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier
+                    .size(28.dp)
+                    .expressiveIconMotion("bento_${item.pastelKey}")
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
@@ -1519,7 +1725,9 @@ private fun BentoIconChip(icon: ImageVector, tint: Color, background: Color, siz
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(size * 0.54f)
+            modifier = Modifier
+                .size(size * 0.54f)
+                .expressiveIconMotion("bento_chip_${icon.name}")
         )
     }
 }
@@ -1743,7 +1951,7 @@ fun StorageSwitcherBottomSheet(
                 val storages = remember(state) { getConnectedStorages(state) }
                 storages.forEach { storage ->
                     val isSelected = currentStorageId != null && storage.id == currentStorageId
-                    val isCloudOrNetwork = storage.id != "internal" && storage.id != "sd"
+                    val isCloudOrNetwork = storage.id != "internal" && storage.id != "sd" && !storage.id.startsWith("otg_")
                     StorageSourceTile(
                         name = storage.name,
                         detail = storage.detail,
@@ -1760,7 +1968,7 @@ fun StorageSwitcherBottomSheet(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 val cloudStorages = remember(storages) {
-                    storages.filter { it.id != "internal" && it.id != "sd" }
+                    storages.filter { it.id != "internal" && it.id != "sd" && !it.id.startsWith("otg_") }
                 }
                 val activeCloudStorage = remember(currentStorageId, cloudStorages) {
                     cloudStorages.find { it.id == currentStorageId } ?: cloudStorages.firstOrNull()

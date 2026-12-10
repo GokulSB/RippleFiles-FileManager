@@ -18,7 +18,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import android.os.Environment
-import android.os.StatFs
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
@@ -181,8 +180,11 @@ fun getStorageIdForLocation(
     location: String,
     sdCardPath: String? = null,
     activeDriveEmail: String? = null,
-    activeMegaEmail: String? = null
+    activeMegaEmail: String? = null,
+    otgStorages: List<com.ripple.filemanager.data.StorageUtils.ExternalStorageVolume> = emptyList()
 ): String {
+    val otgMatch = com.ripple.filemanager.data.StorageUtils.findMatchingOtgVolume(location, otgStorages)
+    if (otgMatch != null) return otgMatch.id
     return when {
         location == "home" || location == "send" || location == "cleaner" || location == "trash" || location == "settings" || location == "about" -> "internal"
         com.ripple.filemanager.data.StorageUtils.isSdCardLocation(location, sdCardPath) -> "sd"
@@ -245,6 +247,7 @@ data class AppState(
     val themeLightnessOffset: Float = 0f,
     val showThemeSheet: Boolean = false,
     val showSettingsScreen: Boolean = false,
+    val showThemingStudio: Boolean = false,
     val showVaultScreen: Boolean = false,
     val isVaultAlwaysShown: Boolean = true,
     val isVaultTemporarilyUnhidden: Boolean = false,
@@ -252,6 +255,7 @@ data class AppState(
     val showHiddenFiles: Boolean = false,
     val showRecentFiles: Boolean = true,
     val hasSeenHideWarning: Boolean = false,
+    val hasSeenOnboarding: Boolean = false,
     val pendingHideConflict: PendingHideConflict? = null,
     val isGoogleDriveAuthenticated: Boolean = false,
     val googleDriveAccountEmail: String? = null,
@@ -276,6 +280,7 @@ data class AppState(
     val sdCardStorageFreeGb: Float = 0f,
     val sdCardStorageTotalGb: Float = 0f,
     val sdCardPath: String? = null,
+    val otgStorages: ImmutableList<com.ripple.filemanager.data.StorageUtils.ExternalStorageVolume> = persistentListOf(),
     val storageStates: kotlinx.collections.immutable.PersistentMap<String, StorageNavState> = kotlinx.collections.immutable.persistentMapOf(),
     val driveStorageFreeBytes: Long = 0L,
     val driveStorageTotalBytes: Long = 0L,
@@ -302,6 +307,10 @@ data class AppState(
     val gridCardScale: Float = 1.0f,
     val folderContainerStyle: FolderContainerStyle = FolderContainerStyle.TONAL_SURFACE,
     val searchBarStyle: SearchBarStyle = SearchBarStyle.CLASSIC,
+    val categoryCardStyle: CategoryCardStyle = CategoryCardStyle.CLASSIC,
+    val storageCardStyle: StorageCardStyle = StorageCardStyle.CLASSIC,
+    val storageCardMetric: StorageCardMetric = StorageCardMetric.FREE,
+    val homeCategoryLayout: ImmutableList<HomeCategoryLayoutItem> = HomeCategoryLayoutDefaults.defaultItems.toImmutableList(),
     val searchAllStorage: Boolean = false,
     val cornerRoundness: Float = 0.5f,
     val cornerCustomEnabled: Boolean = false,
@@ -311,6 +320,7 @@ data class AppState(
     val cornerBottomStart: Float = 0.5f,
     val autoHideNavBar: Boolean = true,
     val uiScale: Float = 1.0f,
+    val animationsEnabled: Boolean = true,
     val folderIconShape: com.ripple.filemanager.ui.expressive.FolderIconShape = com.ripple.filemanager.ui.expressive.FolderIconShape.MATCH_ICON,
     val showCleanerScreen: Boolean = false,
     val authRequestReason: AuthReason? = null,
@@ -499,6 +509,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val savedGridCardScale = prefs.getFloat("grid_card_scale", 1.0f).coerceIn(0.70f, 1.35f)
         val savedFolderContainerStyle = FolderContainerStyle.fromString(prefs.getString("folder_container_style", null))
         val savedSearchBarStyle = SearchBarStyle.fromString(prefs.getString("search_bar_style", null))
+        val savedCategoryCardStyle = CategoryCardStyle.fromString(prefs.getString("category_card_style", null))
+        val savedStorageCardStyle = StorageCardStyle.fromString(prefs.getString("storage_card_style", null))
+        val savedStorageCardMetric = StorageCardMetric.fromString(prefs.getString("storage_card_metric", null))
+        val savedHomeCategoryLayout = HomeCategoryLayoutDefaults.parse(prefs.getString("home_category_layout", null)).toImmutableList()
         val savedCornerRoundness = prefs.getFloat("corner_roundness", 0.5f)
         val savedCornerCustom = prefs.getBoolean("corner_custom_enabled", false)
         val savedCornerTopStart = prefs.getFloat("corner_top_start", savedCornerRoundness)
@@ -507,6 +521,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val savedCornerBottomStart = prefs.getFloat("corner_bottom_start", savedCornerRoundness)
         val savedAutoHideNavBar = prefs.getBoolean("auto_hide_nav_bar", true)
         val savedUiScale = prefs.getFloat("ui_scale", 1.0f).coerceIn(0.8f, 1.3f)
+        val savedAnimationsEnabled = prefs.getBoolean("animations_enabled", true)
         val savedFolderIconShape = runCatching {
             com.ripple.filemanager.ui.expressive.FolderIconShape.valueOf(
                 prefs.getString("folder_icon_shape", com.ripple.filemanager.ui.expressive.FolderIconShape.MATCH_ICON.name)
@@ -561,6 +576,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             showHiddenFiles = prefs.getBoolean("show_hidden_files", false),
             showRecentFiles = prefs.getBoolean("show_recent_files", true),
             hasSeenHideWarning = prefs.getBoolean("has_seen_hide_warning", false),
+            hasSeenOnboarding = prefs.getBoolean("has_seen_onboarding", false),
             iconShapeSetting = shapeSetting,
             activeIconShape = resolvedActiveShape,
             fontStyle = savedFontStyle,
@@ -573,6 +589,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             gridCardScale = savedGridCardScale,
             folderContainerStyle = savedFolderContainerStyle,
             searchBarStyle = savedSearchBarStyle,
+            categoryCardStyle = savedCategoryCardStyle,
+            storageCardStyle = savedStorageCardStyle,
+            storageCardMetric = savedStorageCardMetric,
+            homeCategoryLayout = savedHomeCategoryLayout,
             cornerRoundness = savedCornerRoundness,
             cornerCustomEnabled = savedCornerCustom,
             cornerTopStart = savedCornerTopStart,
@@ -581,6 +601,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             cornerBottomStart = savedCornerBottomStart,
             autoHideNavBar = savedAutoHideNavBar,
             uiScale = savedUiScale,
+            animationsEnabled = savedAnimationsEnabled,
             folderIconShape = savedFolderIconShape,
             customAppName = savedCustomAppName,
             launcherPreset = savedLauncherPreset,
@@ -823,21 +844,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun updateStorageStats() {
         try {
-            val stat = StatFs(Environment.getExternalStorageDirectory().path)
-            val bytesTotal = stat.totalBytes
-            val bytesFree = stat.availableBytes
-            val gbTotal = bytesTotal.toFloat() / (1024 * 1024 * 1024)
-            val gbFree = bytesFree.toFloat() / (1024 * 1024 * 1024)
-            
-            val detectedSdPath = com.ripple.filemanager.data.StorageUtils.getSdCardPath(getApplication())
-            val (sdGbTotal, sdGbFree) = com.ripple.filemanager.data.StorageUtils.getSdCardStats(getApplication(), detectedSdPath)
-            
+            val (gbTotal, gbFree) = com.ripple.filemanager.data.StorageUtils.getInternalStorageGb(getApplication())
+
+            val externalVolumes = com.ripple.filemanager.data.StorageUtils.getExternalVolumes(getApplication())
+            val sdVolume = externalVolumes.firstOrNull { !it.isOtg }
+            val otgVolumes = externalVolumes.filter { it.isOtg }.toImmutableList()
+
             _state.update { it.copy(
-                storageTotalGb = gbTotal, 
+                storageTotalGb = gbTotal,
                 storageFreeGb = gbFree,
-                sdCardStorageTotalGb = sdGbTotal,
-                sdCardStorageFreeGb = sdGbFree,
-                sdCardPath = detectedSdPath ?: it.sdCardPath
+                sdCardStorageTotalGb = sdVolume?.totalGb ?: 0f,
+                sdCardStorageFreeGb = sdVolume?.freeGb ?: 0f,
+                sdCardPath = sdVolume?.path,
+                otgStorages = otgVolumes
             ) }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -1360,7 +1379,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             effectiveLocation,
             current.sdCardPath ?: realSd,
             current.googleDriveAccountEmail,
-            current.megaAccountEmail
+            current.megaAccountEmail,
+            current.otgStorages
         )
         val isNavigableStorage = effectiveLocation.startsWith("/") || effectiveLocation.startsWith("drive") || effectiveLocation.startsWith("mega") || effectiveLocation.startsWith("dropbox") || effectiveLocation.startsWith("smb_") || effectiveLocation.startsWith("ftp_") || effectiveLocation.startsWith("sftp_") || effectiveLocation.startsWith("webdav_") || effectiveLocation.startsWith("nextcloud_") || effectiveLocation == "sd"
         val updatedStorageStates = if (isNavigableStorage) {
@@ -1474,7 +1494,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _state.value.location,
             _state.value.sdCardPath,
             _state.value.googleDriveAccountEmail,
-            _state.value.megaAccountEmail
+            _state.value.megaAccountEmail,
+            _state.value.otgStorages
         )
         val existing = _state.value.storageStates[stId] ?: StorageNavState(lastLocation = _state.value.location, sortMode = _state.value.sortMode, filter = filter)
         val updatedStates = _state.value.storageStates.put(stId, existing.copy(filter = filter))
@@ -1524,7 +1545,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setSortMode(mode: SortMode) {
-        val stId = getStorageIdForLocation(_state.value.location, _state.value.sdCardPath)
+        val stId = getStorageIdForLocation(
+            _state.value.location,
+            _state.value.sdCardPath,
+            otgStorages = _state.value.otgStorages
+        )
         val existing = _state.value.storageStates[stId] ?: StorageNavState(lastLocation = _state.value.location, sortMode = mode, filter = _state.value.filter)
         val updatedStates = _state.value.storageStates.put(stId, existing.copy(sortMode = mode))
         _state.update { it.copy(sortMode = mode, storageStates = updatedStates) }
@@ -2565,6 +2590,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(searchBarStyle = style) }
     }
 
+    fun setCategoryCardStyle(style: CategoryCardStyle) {
+        prefs.edit().putString("category_card_style", style.name).apply()
+        _state.update { it.copy(categoryCardStyle = style) }
+    }
+
+    fun setStorageCardStyle(style: StorageCardStyle) {
+        prefs.edit().putString("storage_card_style", style.name).apply()
+        _state.update { it.copy(storageCardStyle = style) }
+    }
+
+    fun setStorageCardMetric(metric: StorageCardMetric) {
+        prefs.edit().putString("storage_card_metric", metric.name).apply()
+        _state.update { it.copy(storageCardMetric = metric) }
+    }
+
+    fun setHomeCategoryLayout(layout: List<HomeCategoryLayoutItem>) {
+        val normalized = HomeCategoryLayoutDefaults.normalize(layout)
+        prefs.edit().putString("home_category_layout", HomeCategoryLayoutDefaults.serialize(normalized)).apply()
+        _state.update { it.copy(homeCategoryLayout = normalized.toImmutableList()) }
+    }
+
+    fun resetHomeCategoryLayout() {
+        prefs.edit().remove("home_category_layout").apply()
+        _state.update { it.copy(homeCategoryLayout = HomeCategoryLayoutDefaults.defaultItems.toImmutableList()) }
+    }
+
     fun setSearchAllStorage(allStorage: Boolean) {
         if (_state.value.searchAllStorage == allStorage) return
         _state.update { it.copy(searchAllStorage = allStorage) }
@@ -2602,6 +2653,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val clamped = scale.coerceIn(0.8f, 1.3f)
         prefs.edit().putFloat("ui_scale", clamped).apply()
         _state.update { it.copy(uiScale = clamped) }
+    }
+
+    fun setAnimationsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("animations_enabled", enabled).apply()
+        _state.update { it.copy(animationsEnabled = enabled) }
     }
 
     fun setFolderIconShape(shape: com.ripple.filemanager.ui.expressive.FolderIconShape) {
@@ -2889,8 +2945,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
 
-      fun setShowSettingsScreen(show: Boolean) {
-        _state.update { it.copy(showSettingsScreen = show) }
+    fun setShowSettingsScreen(show: Boolean) {
+        _state.update {
+            it.copy(
+                showSettingsScreen = show,
+                showThemingStudio = if (!show) false else it.showThemingStudio
+            )
+        }
+    }
+
+    fun setShowThemingStudio(show: Boolean) {
+        _state.update { it.copy(showThemingStudio = show) }
     }
     fun setShowVaultScreen(show: Boolean) {
         _state.update { it.copy(showVaultScreen = show) }
@@ -3078,8 +3143,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(receivedFilesPrompt = null) }
     }
 
+    fun completeOnboarding() {
+        prefs.edit().putBoolean("has_seen_onboarding", true).apply()
+        _state.update { it.copy(hasSeenOnboarding = true) }
+        reload()
+        if (_state.value.hasStoragePermission) {
+            scanDeviceForCleaner(showLoading = false)
+        }
+    }
+
+    fun reopenOnboarding() {
+        _state.update { it.copy(hasSeenOnboarding = false, showSettingsScreen = false) }
+    }
+
     fun handleIncomingShare(uris: List<android.net.Uri>, mimeType: String?) {
         if (uris.isEmpty()) return
+        prefs.edit().putBoolean("has_seen_onboarding", true).apply()
         viewModelScope.launch(Dispatchers.IO) {
             val context = getApplication<Application>()
             val roots = com.ripple.filemanager.data.share.FileProviderRoots(
@@ -3163,6 +3242,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.Main) {
                 _state.update {
                     it.copy(
+                        hasSeenOnboarding = true,
                         viewingFile = null,
                         incomingSharePrompt = null,
                         archiveFileToOpen = null,

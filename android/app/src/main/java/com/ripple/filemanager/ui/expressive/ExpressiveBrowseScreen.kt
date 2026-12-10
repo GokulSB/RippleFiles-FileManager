@@ -193,12 +193,13 @@ fun ExpressiveBrowseScreen(
     }
 
     // 3. Current active storage ID based on state.location
-    val currentStorageId = remember(state.location, state.sdCardPath, state.googleDriveAccountEmail, state.megaAccountEmail) {
+    val currentStorageId = remember(state.location, state.sdCardPath, state.otgStorages, state.googleDriveAccountEmail, state.megaAccountEmail) {
         com.ripple.filemanager.getStorageIdForLocation(
             state.location,
             state.sdCardPath,
             state.googleDriveAccountEmail,
-            state.megaAccountEmail
+            state.megaAccountEmail,
+            state.otgStorages
         )
     }
 
@@ -237,7 +238,7 @@ fun ExpressiveBrowseScreen(
 
     // 6. Root detection and Back navigation
     val currentPageObj = pages.getOrNull(pagerState.currentPage)
-    val isAtRoot = remember(state.location, currentStorageId, state.sdCardPath, state.driveFolderStack, currentPageObj) {
+    val isAtRoot = remember(state.location, currentStorageId, state.sdCardPath, state.otgStorages, state.driveFolderStack, currentPageObj) {
         when (currentPageObj) {
             is BrowseStoragePage.ConnectPrompt -> true
             is BrowseStoragePage.Storage -> {
@@ -246,6 +247,10 @@ fun ExpressiveBrowseScreen(
                     currentStorageId == "sd" -> {
                         val sdRoot = state.sdCardPath ?: "sd"
                         state.location == sdRoot || state.location == "sd"
+                    }
+                    currentStorageId.startsWith("otg_") -> {
+                        val otgRoot = currentStorageId.removePrefix("otg_")
+                        state.location == otgRoot
                     }
                     currentStorageId.startsWith("drive") -> state.location == "drive" || state.location.startsWith("drive:") || state.driveFolderStack.isEmpty()
                     currentStorageId.startsWith("mega") -> state.location == "mega" || state.location.startsWith("mega:") || state.driveFolderStack.isEmpty()
@@ -260,7 +265,11 @@ fun ExpressiveBrowseScreen(
     fun navigateUp() {
         if (state.location.startsWith("/")) {
             val parent = java.io.File(state.location).parent
-            val minRoot = if (currentStorageId == "sd" && state.sdCardPath != null) state.sdCardPath!! else rootPath
+            val minRoot = when {
+                currentStorageId == "sd" && state.sdCardPath != null -> state.sdCardPath!!
+                currentStorageId.startsWith("otg_") -> currentStorageId.removePrefix("otg_")
+                else -> rootPath
+            }
             if (parent != null && parent.length >= minRoot.length) {
                 onAction(AppAction.SetLocation(parent))
             } else {
@@ -286,7 +295,7 @@ fun ExpressiveBrowseScreen(
         is BrowseStoragePage.ConnectPrompt -> "Connect storage"
         is BrowseStoragePage.Storage -> {
             val item = currentPageObj.item
-            if (item.id != "internal" && item.id != "sd" && item.detail.isNotBlank() && !item.detail.endsWith("free")) {
+            if (item.id != "internal" && item.id != "sd" && !item.id.startsWith("otg_") && item.detail.isNotBlank() && !item.detail.endsWith("free")) {
                 "${item.name} · ${item.detail}"
             } else {
                 item.name
@@ -295,9 +304,10 @@ fun ExpressiveBrowseScreen(
         null -> activeStorageItem?.name ?: "Internal storage"
     }
 
-    val currentStorageRoot = when (currentStorageId) {
-        "internal" -> rootPath
-        "sd" -> state.sdCardPath ?: "sd"
+    val currentStorageRoot = when {
+        currentStorageId == "internal" -> rootPath
+        currentStorageId == "sd" -> state.sdCardPath ?: "sd"
+        currentStorageId.startsWith("otg_") -> currentStorageId.removePrefix("otg_")
         else -> activeStorageItem?.location ?: rootPath
     }
 
@@ -457,7 +467,15 @@ fun ExpressiveBrowseScreen(
                         size = 38.dp,
                         iconSize = 19.dp,
                         lobes = 8,
-                        shape = roundShape()
+                        shape = roundShape(),
+                        iconModifier = Modifier.expressiveIconMotion(
+                            seedKey = "browse_organise_wand",
+                            pool = listOf(
+                                AmbientMotionStyle.TWINKLE_POP,
+                                AmbientMotionStyle.GENTLE_WIGGLE,
+                                AmbientMotionStyle.CIRCLE_SPIN
+                            )
+                        )
                     )
                 }
 

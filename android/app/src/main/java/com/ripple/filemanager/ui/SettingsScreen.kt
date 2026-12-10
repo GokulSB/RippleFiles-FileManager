@@ -31,11 +31,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Lens
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -57,14 +56,10 @@ import com.ripple.filemanager.AppAction
 import com.ripple.filemanager.AppState
 import com.ripple.filemanager.ThemeMode
 import com.ripple.filemanager.DarkSurfaceStyle
-import com.ripple.filemanager.FolderContainerStyle
-import com.ripple.filemanager.IconShapeType
-import com.ripple.filemanager.SearchBarStyle
 import com.ripple.filemanager.R
 import com.ripple.filemanager.ui.expressive.*
 import com.ripple.filemanager.ui.theme.LocalAppFont
 import com.ripple.filemanager.ui.theme.hsl
-import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
@@ -325,6 +320,57 @@ fun SettingsScreen(
                 SettingsMusicPlayerContent(state, hapticOnAction)
             }
 
+            // Replay First-Time Welcome Guide
+            val replayInteraction = remember { MutableInteractionSource() }
+            SectionContainer(
+                modifier = Modifier.pressScale(pressedScale = 0.98f, interactionSource = replayInteraction)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(cornerShape(18f))
+                        .clickable(
+                            interactionSource = replayInteraction,
+                            indication = androidx.compose.foundation.LocalIndication.current
+                        ) {
+                            hapticOnAction(AppAction.ReopenOnboarding)
+                        }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    CookieIcon(
+                        icon = Icons.Outlined.Celebration,
+                        bgColor = ExpressiveTokens.PastelTeal,
+                        iconTint = ExpressiveTokens.OnPastel,
+                        size = 44.dp,
+                        lobes = 8,
+                        iconModifier = Modifier.expressiveIconMotion("settings_welcome_guide")
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Welcome & Setup Guide",
+                            fontFamily = LocalAppFont.current,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.text
+                        )
+                        Text(
+                            text = "Revisit permissions, display scale, theme, security & viewers setup",
+                            fontFamily = LocalAppFont.current,
+                            fontSize = 12.sp,
+                            color = colors.muted
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = colors.muted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(130.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
         }
     }
@@ -393,7 +439,8 @@ private fun ExpressiveAccordionSection(
                 bgColor = pastel,
                 size = 52.dp,
                 lobes = cookieLobesForName(title),
-                modifier = Modifier.padding(start = 16.dp)
+                modifier = Modifier.padding(start = 16.dp),
+                iconModifier = Modifier.expressiveIconMotion("settings_accordion_$title")
             )
             Column(
                 modifier = Modifier
@@ -449,6 +496,52 @@ private fun SettingsThemeContent(state: AppState, onAction: (AppAction) -> Unit)
     var showLauncherPresetSheet by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        // Theming Studio button
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.card)
+                .border(1.dp, colors.line.copy(alpha = colors.lineAlpha), RoundedCornerShape(18.dp))
+                .clickable { onAction(AppAction.SetShowThemingStudio(true)) }
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                CookieIcon(
+                    icon = Icons.Outlined.Palette,
+                    bgColor = ExpressiveTokens.PastelPeach,
+                    size = 44.dp,
+                    lobes = 9
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = "Theming Studio",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.text
+                    )
+                    Text(
+                        text = "Icon shapes, card styles, corners, fonts & category layout",
+                        fontSize = 12.sp,
+                        color = colors.muted
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = "Open Theming Studio",
+                tint = colors.accent,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
         // App Name & Launcher Branding
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
@@ -735,195 +828,6 @@ private fun SettingsThemeContent(state: AppState, onAction: (AppAction) -> Unit)
             }
         }
 
-        // Icon shape
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = "Icon shape",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = colors.text
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconShapeType.selectableShapes.forEach { shapeType ->
-                    val isSelected = state.iconShapeSetting == shapeType
-                    val previewShape = IconShapes.canonical(shapeType)
-
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {
-                            onAction(AppAction.SetIconShape(shapeType))
-                        }
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(previewShape)
-                                .background(colors.accent)
-                                .then(
-                                    if (isSelected) {
-                                        Modifier.border(2.dp, colors.text, previewShape)
-                                    } else {
-                                        Modifier
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (isSelected) {
-                                Icon(
-                                    Icons.Default.Check,
-                                    contentDescription = "Selected",
-                                    tint = colors.ink,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            } else if (shapeType == IconShapeType.AUTO) {
-                                Icon(
-                                    Icons.Outlined.Casino,
-                                    contentDescription = "Auto",
-                                    tint = colors.ink.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            text = shapeType.label,
-                            fontSize = 11.5.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            fontFamily = LocalAppFont.current,
-                            color = if (isSelected) colors.text else colors.muted,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-            if (state.iconShapeSetting == IconShapeType.AUTO) {
-                Text(
-                    text = "Changes each time you open the app",
-                    fontSize = 12.sp,
-                    fontFamily = LocalAppFont.current,
-                    color = colors.muted
-                )
-            }
-        }
-
-        // Invert text color
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Invert text color", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = colors.text)
-                Text("Text on accent surfaces", fontSize = 12.sp, color = colors.muted)
-            }
-            ExpressiveSwitch(
-                checked = state.invertText,
-                onCheckedChange = { onAction(AppAction.SetInvertText(it)) }
-            )
-        }
-
-        // Font style chips: Outfit, System, Skyline Ledger, Roboto, Google Sans, Poppins
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Font style", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.text)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf("Outfit", "System", "Skyline Ledger", "Roboto", "Google Sans", "Poppins").forEach { style ->
-                    ExpressiveChip(
-                        label = style,
-                        selected = state.fontStyle == style,
-                        onClick = { onAction(AppAction.SetFontStyle(style)) }
-                    )
-                }
-            }
-        }
-
-        // Corner roundness slider (square icon ← → circle icon)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Corner roundness", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.text)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.CropSquare, contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                ExpressiveSlider(
-                    value = state.cornerRoundness,
-                    onValueChange = { onAction(AppAction.SetCornerRoundness(it)) },
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(Icons.Default.Lens, contentDescription = null, tint = colors.muted, modifier = Modifier.size(18.dp))
-            }
-        }
-
-        // Custom per-corner radius (each corner adjustable separately)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Custom corner radius", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.text)
-                    Text("Adjust each corner separately", fontSize = 12.sp, color = colors.muted)
-                }
-                ExpressiveSwitch(
-                    checked = state.cornerCustomEnabled,
-                    onCheckedChange = {
-                        onAction(
-                            AppAction.SetCornerSettings(
-                                it,
-                                state.cornerTopStart,
-                                state.cornerTopEnd,
-                                state.cornerBottomEnd,
-                                state.cornerBottomStart
-                            )
-                        )
-                    }
-                )
-            }
-            if (state.cornerCustomEnabled) {
-                Text("Top left", fontSize = 12.sp, color = colors.muted)
-                ExpressiveSlider(
-                    value = state.cornerTopStart,
-                    onValueChange = {
-                        onAction(AppAction.SetCornerSettings(true, it, state.cornerTopEnd, state.cornerBottomEnd, state.cornerBottomStart))
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text("Top right", fontSize = 12.sp, color = colors.muted)
-                ExpressiveSlider(
-                    value = state.cornerTopEnd,
-                    onValueChange = {
-                        onAction(AppAction.SetCornerSettings(true, state.cornerTopStart, it, state.cornerBottomEnd, state.cornerBottomStart))
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text("Bottom right", fontSize = 12.sp, color = colors.muted)
-                ExpressiveSlider(
-                    value = state.cornerBottomEnd,
-                    onValueChange = {
-                        onAction(AppAction.SetCornerSettings(true, state.cornerTopStart, state.cornerTopEnd, it, state.cornerBottomStart))
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text("Bottom left", fontSize = 12.sp, color = colors.muted)
-                ExpressiveSlider(
-                    value = state.cornerBottomStart,
-                    onValueChange = {
-                        onAction(AppAction.SetCornerSettings(true, state.cornerTopStart, state.cornerTopEnd, state.cornerBottomEnd, it))
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-
         // Auto-hide navigation bar while scrolling
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
@@ -936,146 +840,20 @@ private fun SettingsThemeContent(state: AppState, onAction: (AppAction) -> Unit)
             )
         }
 
-        // App scale (overall DPI)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("App scale (DPI)", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.text)
-                    Text("Make everything smaller or larger. 100% is the default.", fontSize = 12.sp, color = colors.muted)
-                }
-                Text(
-                    text = "${kotlin.math.round(state.uiScale * 100).toInt()}%",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.text
-                )
+        // Playful animations toggle
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Playful animations", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = colors.text)
+                Text("Animate icons, search bar, titles, trash icon & transitions", fontSize = 12.sp, color = colors.muted)
             }
-            ExpressiveSlider(
-                value = state.uiScale,
-                onValueChange = {
-                    val stepped = (kotlin.math.round(it * 20f) / 20f).coerceIn(0.8f, 1.3f)
-                    if (stepped != state.uiScale) onAction(AppAction.SetUiScale(stepped))
-                },
-                valueRange = 0.8f..1.3f,
-                steps = 9,
-                modifier = Modifier.fillMaxWidth()
+            ExpressiveSwitch(
+                checked = state.animationsEnabled,
+                onCheckedChange = { onAction(AppAction.SetAnimationsEnabled(it)) }
             )
-            if (state.uiScale != 1.0f) {
-                TextButton(onClick = { onAction(AppAction.SetUiScale(1.0f)) }) {
-                    Text("Reset to 100%", color = colors.accent, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
-        // Folder container style (Tonal Surface, Folder Tab, Frosted Glass, Dark-Tinted)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Folder container style", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.text)
-            Text("Changes how folder cards appear in Browse and Cloud", fontSize = 12.sp, color = colors.muted)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FolderContainerStyle.entries.forEach { style ->
-                    val isSelected = state.folderContainerStyle == style
-                    val styleInteraction = remember { MutableInteractionSource() }
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier
-                            .pressScale(pressedScale = 0.94f, interactionSource = styleInteraction)
-                            .clickable(
-                                interactionSource = styleInteraction,
-                                indication = null
-                            ) {
-                                onAction(AppAction.SetFolderContainerStyle(style))
-                            }
-                    ) {
-                        FolderContainerStylePreview(
-                            style = style,
-                            accentColor = if (style == FolderContainerStyle.DARK_TINTED) {
-                                getFolderAccent("Download")
-                            } else {
-                                colors.accent
-                            },
-                            isSelected = isSelected
-                        )
-                        Text(
-                            text = style.label,
-                            fontSize = 11.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            fontFamily = LocalAppFont.current,
-                            color = if (isSelected) colors.text else colors.muted,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-        }
-
-        // Folder icon shape (Browse and Cloud pages)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Folder icon shape", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.text)
-            Text("Changes the folder icon on Browse and Cloud pages", fontSize = 12.sp, color = colors.muted)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                com.ripple.filemanager.ui.expressive.FolderIconShape.values().forEach { option ->
-                    ExpressiveChip(
-                        label = option.label,
-                        selected = state.folderIconShape == option,
-                        onClick = { onAction(AppAction.SetFolderIconShape(option)) }
-                    )
-                }
-            }
-        }
-
-        // Search bar style (follows corner radius settings)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Search bar style", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.text)
-            Text("Choose how the search bar looks across Home and Browse", fontSize = 12.sp, color = colors.muted)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SearchBarStyle.entries.forEach { style ->
-                    val isSelected = state.searchBarStyle == style
-                    val searchStyleInteraction = remember { MutableInteractionSource() }
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier
-                            .pressScale(pressedScale = 0.94f, interactionSource = searchStyleInteraction)
-                            .clickable(
-                                interactionSource = searchStyleInteraction,
-                                indication = null
-                            ) {
-                                onAction(AppAction.SetSearchBarStyle(style))
-                            }
-                    ) {
-                        SearchBarStylePreview(
-                            style = style,
-                            isSelected = isSelected
-                        )
-                        Text(
-                            text = style.label,
-                            fontSize = 11.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            fontFamily = LocalAppFont.current,
-                            color = if (isSelected) colors.text else colors.muted,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
         }
 
         // Show hidden files

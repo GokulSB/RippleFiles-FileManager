@@ -336,7 +336,8 @@ private fun DrawerActionCard(
                 icon = icon,
                 bgColor = pastel,
                 size = 52.dp,
-                lobes = cookieLobesForName(title)
+                lobes = cookieLobesForName(title),
+                iconModifier = Modifier.expressiveIconMotion("drawer_card_$title")
             )
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {

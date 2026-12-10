@@ -417,7 +417,8 @@ fun ExpressiveCloudScreen(
                         iconTint = colors.text,
                         size = 46.dp,
                         iconSize = 24.dp,
-                        lobes = 8
+                        lobes = 8,
+                        iconModifier = Modifier.expressiveIconMotion("cloud_back")
                     )
                 } else {
                     CookieIconButton(
@@ -428,7 +429,8 @@ fun ExpressiveCloudScreen(
                         iconTint = colors.text,
                         size = 46.dp,
                         iconSize = 24.dp,
-                        lobes = 8
+                        lobes = 8,
+                        iconModifier = Modifier.expressiveIconMotion("cloud_menu")
                     )
                 }
 
@@ -493,7 +495,8 @@ fun ExpressiveCloudScreen(
                             letterSpacing = (-0.6).sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.expressiveTitleMotion("cloud_title_$titleText")
                         )
 
                         if (activeConnections.size > 1) {
@@ -578,7 +581,15 @@ fun ExpressiveCloudScreen(
                     iconTint = colors.text,
                     size = 46.dp,
                     iconSize = 24.dp,
-                    lobes = 8
+                    lobes = 8,
+                    iconModifier = Modifier.expressiveIconMotion(
+                        seedKey = "cloud_trash_icon",
+                        pool = listOf(
+                            AmbientMotionStyle.GENTLE_WIGGLE,
+                            AmbientMotionStyle.SQUARE_BOUNCE,
+                            AmbientMotionStyle.PULSE_BREATHE
+                        )
+                    )
                 )
             }
 

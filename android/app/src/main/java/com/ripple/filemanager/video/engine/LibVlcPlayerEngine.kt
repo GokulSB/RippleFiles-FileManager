@@ -3,6 +3,7 @@ package com.ripple.filemanager.video.engine
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,8 +41,11 @@ class LibVlcPlayerEngine(
     private var currentMedia: Media? = null
     private var pfd: ParcelFileDescriptor? = null
     private var attachedLayout: VLCVideoLayout? = null
+    private var attachedUseTextureView: Boolean = false
     private var areViewsAttached = false
     private var pendingSeekPositionMs: Long = 0L
+    private var lastSeekTimestampMs: Long = 0L
+    private var lastSeekTargetMs: Long = 0L
 
     private var currentSource: VideoSource? = null
     private var currentOptions: VideoPlayerOptions = VideoPlayerOptions()
@@ -101,10 +105,11 @@ class LibVlcPlayerEngine(
     ): ArrayList<String> {
         val options = ArrayList<String>()
         options.add("--audio-time-stretch")
-        options.add("--file-caching=2000")
-        options.add("--network-caching=3000")
+        options.add("--file-caching=350")
+        options.add("--live-caching=350")
+        options.add("--network-caching=1200")
         options.add("--drop-late-frames")
-        options.add("--skip-frames")
+        options.add("--mediacodec-dr")
         options.add("--no-stats")
 
         when (hw) {
@@ -199,7 +204,7 @@ class LibVlcPlayerEngine(
 
         attachedLayout?.let { layout ->
             try {
-                mediaPlayer?.attachViews(layout, null, true, true)
+                mediaPlayer?.attachViews(layout, null, true, attachedUseTextureView)
                 areViewsAttached = true
                 applyScaleType(_aspectRatio.value)
             } catch (e: Exception) {
@@ -218,25 +223,31 @@ class LibVlcPlayerEngine(
 
         when (eventType) {
             MediaPlayer.Event.Buffering -> {
-                if (_playbackState.value !is PlaybackState.Playing) {
+                if (eventBuffering >= 100f) {
+                    if (mediaPlayer?.isPlaying == true) {
+                        _playbackState.value = PlaybackState.Playing
+                    }
+                } else if (_playbackState.value !is PlaybackState.Playing && _playbackState.value !is PlaybackState.Paused) {
                     _playbackState.value = PlaybackState.Buffering(eventBuffering)
                 }
             }
             MediaPlayer.Event.Playing -> {
                 _playbackState.value = PlaybackState.Playing
+                val len = try { mediaPlayer?.length ?: 0L } catch (_: Exception) { 0L }
+                if (len > 0L) _duration.value = len
+                var currTime = try { mediaPlayer?.time ?: 0L } catch (_: Exception) { 0L }
                 if (pendingSeekPositionMs > 0L) {
                     val target = pendingSeekPositionMs
                     pendingSeekPositionMs = 0L
-                    try {
-                        mediaPlayer?.time = target
-                        _currentPosition.value = target
-                    } catch (_: Exception) {}
+                    if (kotlin.math.abs(currTime - target) > 2500L) {
+                        try {
+                            mediaPlayer?.setTime(target, true)
+                            currTime = target
+                        } catch (_: Exception) {}
+                    }
                 }
-                updateTracks()
-                val len = try { mediaPlayer?.length ?: 0L } catch (_: Exception) { 0L }
-                if (len > 0L) _duration.value = len
-                val currTime = try { mediaPlayer?.time ?: 0L } catch (_: Exception) { 0L }
                 if (currTime >= 0L) _currentPosition.value = currTime
+                updateTracks()
             }
             MediaPlayer.Event.Paused -> {
                 _playbackState.value = PlaybackState.Paused
@@ -260,8 +271,16 @@ class LibVlcPlayerEngine(
                 )
             }
             MediaPlayer.Event.TimeChanged -> {
+                if (_duration.value <= 0L) {
+                    val len = try { mediaPlayer?.length ?: 0L } catch (_: Exception) { 0L }
+                    if (len > 0L) _duration.value = len
+                }
                 if (eventTime >= 0L) {
-                    _currentPosition.value = eventTime
+                    val sinceSeek = SystemClock.elapsedRealtime() - lastSeekTimestampMs
+                    val isStalePreSeekEvent = sinceSeek < 450L && kotlin.math.abs(eventTime - lastSeekTargetMs) > 1500L
+                    if (!isStalePreSeekEvent) {
+                        _currentPosition.value = eventTime
+                    }
                 }
             }
             MediaPlayer.Event.LengthChanged -> {
@@ -270,7 +289,10 @@ class LibVlcPlayerEngine(
                 }
             }
             MediaPlayer.Event.PositionChanged -> {
-                // Position fraction updated
+                if (_duration.value <= 0L) {
+                    val len = try { mediaPlayer?.length ?: 0L } catch (_: Exception) { 0L }
+                    if (len > 0L) _duration.value = len
+                }
             }
             MediaPlayer.Event.SeekableChanged -> {
                 _isSeekable.value = eventSeekable
@@ -350,11 +372,12 @@ class LibVlcPlayerEngine(
         }
     }
 
-    override fun attachVideoLayout(layout: VLCVideoLayout) {
-        if (attachedLayout == layout && areViewsAttached) {
+    override fun attachVideoLayout(layout: VLCVideoLayout, useTextureView: Boolean) {
+        if (attachedLayout == layout && attachedUseTextureView == useTextureView && areViewsAttached) {
             return
         }
         attachedLayout = layout
+        attachedUseTextureView = useTextureView
         mediaPlayer?.let { mp ->
             if (mp.isReleased) return
             try {
@@ -362,7 +385,7 @@ class LibVlcPlayerEngine(
                     mp.detachViews()
                     areViewsAttached = false
                 }
-                mp.attachViews(layout, null, true, true)
+                mp.attachViews(layout, null, true, useTextureView)
                 areViewsAttached = true
                 applyScaleType(_aspectRatio.value)
             } catch (e: Exception) {
@@ -455,7 +478,6 @@ class LibVlcPlayerEngine(
                 HwAccelerationMode.OFF -> media.setHWDecoderEnabled(false, false)
             }
 
-            media.parseAsync(IMedia.Parse.ParseLocal)
             currentMedia = media
 
             val mp = mediaPlayer ?: run {
@@ -480,7 +502,7 @@ class LibVlcPlayerEngine(
             if (!areViewsAttached) {
                 attachedLayout?.let { layout ->
                     try {
-                        mp.attachViews(layout, null, true, true)
+                        mp.attachViews(layout, null, true, attachedUseTextureView)
                         areViewsAttached = true
                         applyScaleType(_aspectRatio.value)
                     } catch (e: Exception) {
@@ -501,11 +523,6 @@ class LibVlcPlayerEngine(
 
             _playbackState.value = PlaybackState.Playing
             mp.play()
-            if (options.startPositionMs > 0L) {
-                try {
-                    mp.time = options.startPositionMs
-                } catch (_: Exception) {}
-            }
         } catch (e: Exception) {
             Log.e(TAG, "Error opening media source: ${source.uri}", e)
             _playbackState.value = PlaybackState.Error("Error opening video: ${e.message}")
@@ -565,9 +582,15 @@ class LibVlcPlayerEngine(
         val mp = mediaPlayer ?: return
         if (mp.isReleased) return
         try {
-            val maxDur = _duration.value.coerceAtLeast(0L)
+            val liveLength = try { mp.length } catch (_: Exception) { 0L }
+            if (liveLength > 0L && _duration.value <= 0L) {
+                _duration.value = liveLength
+            }
+            val maxDur = maxOf(_duration.value, liveLength).coerceAtLeast(0L)
             val clamped = if (maxDur > 0L) positionMs.coerceIn(0L, maxDur) else positionMs.coerceAtLeast(0L)
             _currentPosition.value = clamped
+            lastSeekTimestampMs = SystemClock.elapsedRealtime()
+            lastSeekTargetMs = clamped
 
             val isEnded = _playbackState.value is PlaybackState.Ended ||
                     try { mp.playerState == MediaPlayer.Event.EndReached } catch (_: Exception) { false }
@@ -584,8 +607,11 @@ class LibVlcPlayerEngine(
                     mp.play()
                 }
             } else {
-                // Standard precision seek prevents MediaCodec hardware buffer corruption / crashes
-                mp.time = clamped
+                val result = mp.setTime(clamped, true)
+                if (result < 0L && maxDur > 0L) {
+                    val frac = (clamped.toFloat() / maxDur.toFloat()).coerceIn(0f, 1f)
+                    mp.setPosition(frac, true)
+                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error seeking to $positionMs", e)

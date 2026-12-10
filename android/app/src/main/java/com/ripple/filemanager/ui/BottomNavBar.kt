@@ -57,6 +57,7 @@ import com.ripple.filemanager.ui.expressive.CookieIcon
 import com.ripple.filemanager.ui.expressive.CookieIconButton
 import com.ripple.filemanager.ui.expressive.ExpressiveTheme
 import com.ripple.filemanager.ui.expressive.ExpressiveTokens
+import com.ripple.filemanager.ui.expressive.expressiveIconMotion
 import com.ripple.filemanager.ui.theme.LocalAppFont
 
 data class BottomNavItem(val id: String, val activeIcon: ImageVector, val inactiveIcon: ImageVector, val label: String)
@@ -275,7 +276,8 @@ fun OrganisePendingPill(
                 bgColor = ExpressiveTokens.categoryPastel("download"),
                 iconTint = ExpressiveTokens.OnPastel,
                 size = 46.dp,
-                lobes = 8
+                lobes = 8,
+                iconModifier = Modifier.expressiveIconMotion("pill_organise_wand")
             )
 
             Spacer(modifier = Modifier.width(14.dp))
@@ -572,7 +574,8 @@ fun ClipboardArmedPill(
                 bgColor = pastel,
                 iconTint = ExpressiveTokens.OnPastel,
                 size = 46.dp,
-                lobes = 8
+                lobes = 8,
+                iconModifier = Modifier.expressiveIconMotion("pill_clipboard_badge")
             )
 
             Spacer(modifier = Modifier.width(14.dp))
